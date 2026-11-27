@@ -1,0 +1,70 @@
+from datetime import datetime
+from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+
+def validate_iana_timezone(value: str) -> str:
+    """Validate that the provided string is a recognized IANA timezone."""
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError("Timezone must not be empty.")
+    try:
+        ZoneInfo(cleaned)
+    except ZoneInfoNotFoundError as exc:
+        raise ValueError(f"Invalid IANA timezone: {cleaned}") from exc
+    return cleaned
+
+
+class RegisterRequest(BaseModel):
+    """Request payload for user registration."""
+
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+    timezone: str = Field(default="UTC", max_length=64)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> str:
+        return str(value).strip().lower()
+
+    @field_validator("timezone")
+    @classmethod
+    def check_timezone(cls, value: str) -> str:
+        return validate_iana_timezone(value)
+
+
+class LoginRequest(BaseModel):
+    """Request payload for user login."""
+
+    email: EmailStr
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> str:
+        return str(value).strip().lower()
+
+
+class UpdateTimezoneRequest(BaseModel):
+    """Request payload for updating the current user's timezone."""
+
+    timezone: str = Field(min_length=1, max_length=64)
+
+    @field_validator("timezone")
+    @classmethod
+    def check_timezone(cls, value: str) -> str:
+        return validate_iana_timezone(value)
+
+
+class UserOut(BaseModel):
+    """Public user representation (never includes password_hash)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    email: str
+    timezone: str
+    created_at: datetime
+    updated_at: datetime
