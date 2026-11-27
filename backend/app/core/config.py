@@ -35,6 +35,16 @@ class Settings(BaseSettings):
 
     llm_api_key: str = ""
     llm_model: str = "gemini-2.5-flash"
+    ai_api_key: str = ""
+    ai_model: str = "gemini-2.5-flash"
+
+    @property
+    def effective_ai_api_key(self) -> str:
+        return self.ai_api_key or self.llm_api_key
+
+    @property
+    def effective_ai_model(self) -> str:
+        return self.ai_model or self.llm_model
 
     @property
     def cors_origin_list(self) -> list[str]:
