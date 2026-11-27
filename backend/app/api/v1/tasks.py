@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -18,8 +18,14 @@ from app.schemas.task import (
     TaskSortBy,
     TaskUpdateRequest,
 )
+from app.schemas.time_log import TimeLogOut
 from app.services.enhance_service import enhance_task_input
 from app.services.task_service import TaskNotFoundError, TaskService
+from app.services.time_log_service import (
+    ActiveTimerConflictError,
+    NoActiveTimerError,
+    TimeLogService,
+)
 
 tasks_router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -131,4 +137,62 @@ async def delete_task(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Task not found.",
+        ) from exc
+
+
+@tasks_router.post(
+    "/{task_id}/timer/start",
+    response_model=TimeLogOut,
+    status_code=status.HTTP_201_CREATED,
+)
+async def start_task_timer(
+    task_id: UUID,
+    response: Response,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    switch: bool = False,
+) -> TimeLogOut:
+    """Start a timer for task_id (201 new, 200 idempotent same-task, 409 conflict)."""
+    service = TimeLogService(db)
+    try:
+        time_log, created_new = await service.start_timer(
+            current_user.id,
+            task_id,
+            switch=switch,
+        )
+    except TaskNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Task not found.",
+        ) from exc
+    except ActiveTimerConflictError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
+        ) from exc
+
+    if not created_new:
+        response.status_code = status.HTTP_200_OK
+    return time_log
+
+
+@tasks_router.post("/{task_id}/timer/stop", response_model=TimeLogOut)
+async def stop_task_timer(
+    task_id: UUID,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> TimeLogOut:
+    """Stop the active timer on task_id."""
+    service = TimeLogService(db)
+    try:
+        return await service.stop_task_timer(current_user.id, task_id)
+    except TaskNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Task not found.",
+        ) from exc
+    except NoActiveTimerError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(exc),
         ) from exc
