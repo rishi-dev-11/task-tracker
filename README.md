@@ -4,6 +4,16 @@ A full-stack, security-first task management and server-reconciled time-tracking
 
 ---
 
+## Live Deployment
+
+- **Live Web Application:** [https://task-tracker-liard-two.vercel.app](https://task-tracker-liard-two.vercel.app)
+- **Backend API Health Check:** [https://task-tracker-klbs.onrender.com/api/v1/health](https://task-tracker-klbs.onrender.com/api/v1/health)
+- **Reviewer Access:** Click **Create one** on the sign-in screen (`/register`) to register a new workspace account immediately.
+
+---
+
+---
+
 ## Table of Contents
 
 - [Overview & Core Features](#overview--core-features)
