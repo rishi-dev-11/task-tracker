@@ -109,55 +109,70 @@ describe("ChronoTask Frontend", () => {
   });
 
   it("renders tasks empty state, error state, and creates a task with CSRF header", async () => {
+    let created = false;
     const fetchMock = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({ items: [], total: 0, limit: 50, offset: 0 }),
-          { status: 200 }
-        )
-      )
-      .mockResolvedValueOnce(
-        new Response(
+      .mockImplementation(async (input, init) => {
+        const url = String(input);
+        const method = (init?.method ?? "GET").toUpperCase();
+        if (url.endsWith("/auth/me")) {
+          return new Response(
+            JSON.stringify({
+              id: "u-1",
+              email: "dev@example.com",
+              timezone: "UTC",
+              daily_focus_target_minutes: 240,
+              auto_complete_on_stop: false,
+              idle_reminder_enabled: false,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }),
+            { status: 200 }
+          );
+        }
+        if (url.endsWith("/tasks") && method === "POST") {
+          created = true;
+          return new Response(
+            JSON.stringify({
+              id: "t-1",
+              user_id: "u-1",
+              title: "Build dashboard",
+              description: null,
+              raw_input: "Build dashboard",
+              status: "pending",
+              total_tracked_seconds: 0,
+              has_active_timer: false,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }),
+            { status: 201 }
+          );
+        }
+        return new Response(
           JSON.stringify({
-            id: "t-1",
-            user_id: "u-1",
-            title: "Build dashboard",
-            description: null,
-            raw_input: "Build dashboard",
-            status: "pending",
-            total_tracked_seconds: 0,
-            has_active_timer: false,
-            created_at: new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          }),
-          { status: 201 }
-        )
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            items: [
-              {
-                id: "t-1",
-                user_id: "u-1",
-                title: "Build dashboard",
-                description: null,
-                raw_input: "Build dashboard",
-                status: "pending",
-                total_tracked_seconds: 0,
-                has_active_timer: false,
-                created_at: new Date().toISOString(),
-                updated_at: new Date().toISOString(),
-              },
-            ],
-            total: 1,
+            items: created
+              ? [
+                  {
+                    id: "t-1",
+                    user_id: "u-1",
+                    title: "Build dashboard",
+                    description: null,
+                    raw_input: "Build dashboard",
+                    status: "pending",
+                    total_tracked_seconds: 0,
+                    has_active_timer: false,
+                    created_at: new Date().toISOString(),
+                    updated_at: new Date().toISOString(),
+                  },
+                ]
+              : [],
+            total: created ? 1 : 0,
             limit: 50,
             offset: 0,
           }),
           { status: 200 }
-        )
-      );
+        );
+      });
 
     renderWithQuery(<TasksPage />);
 

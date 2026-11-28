@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { AnimatePresence, motion } from "motion/react";
 import {
   Clock,
   Loader2,
@@ -14,13 +15,16 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import SplitText from "@/components/SplitText";
+import { toast } from "sonner";
+import FadeContent from "@/components/react-bits/FadeContent";
+import ShinyText from "@/components/react-bits/ShinyText";
 import { TaskFormModal } from "@/components/task-form-modal";
 import { Button } from "@/components/ui/button";
-import { Card, StatusBadge } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { ACTIVE_TIMER_QUERY_KEY } from "@/hooks/use-active-timer";
+import { useCurrentUser } from "@/hooks/use-auth";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { cn, formatHumanDuration } from "@/lib/utils";
 import type {
@@ -38,20 +42,15 @@ const STATUS_TABS: { label: string; value: TaskStatus | "all" }[] = [
   { label: "Completed", value: "completed" },
 ];
 
-const STATUS_BORDER: Record<TaskStatus, string> = {
-  pending: "border-l-amber-500",
-  in_progress: "border-l-indigo-500",
-  completed: "border-l-emerald-500",
-};
-
-const NEXT_STATUS: Record<TaskStatus, TaskStatus> = {
-  pending: "in_progress",
-  in_progress: "completed",
-  completed: "pending",
+const STATUS_DOT: Record<TaskStatus, string> = {
+  pending: "bg-amber-400",
+  in_progress: "bg-sky-400",
+  completed: "bg-emerald-400",
 };
 
 export default function TasksPage() {
   const queryClient = useQueryClient();
+  const { data: user } = useCurrentUser();
   const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
   const [search, setSearch] = useState("");
   const [quickInput, setQuickInput] = useState("");
@@ -78,8 +77,11 @@ export default function TasksPage() {
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    queryClient.invalidateQueries({ queryKey: ["active-timer"] });
     queryClient.invalidateQueries({ queryKey: ACTIVE_TIMER_QUERY_KEY });
     queryClient.invalidateQueries({ queryKey: ["time-logs"] });
+    queryClient.invalidateQueries({ queryKey: ["daily-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["weekly-summary"] });
     queryClient.invalidateQueries({ queryKey: ["summaries"] });
   };
 
@@ -93,18 +95,19 @@ export default function TasksPage() {
         method: "POST",
         body: JSON.stringify(payload),
       }),
-    onSuccess: () => {
+    onSuccess: (created) => {
       setQuickInput("");
       setEnhancePreview(null);
       setPreviewTitle("");
       setPreviewDescription("");
       setActionError(null);
       invalidateAll();
+      toast.success(`Task created: "${created.title}"`);
     },
     onError: (err) => {
-      setActionError(
-        err instanceof ApiError ? err.detail : "Could not create task."
-      );
+      const msg = err instanceof ApiError ? err.detail : "Could not create task.";
+      setActionError(msg);
+      toast.error(msg);
     },
   });
 
@@ -119,46 +122,87 @@ export default function TasksPage() {
       setPreviewTitle(data.title);
       setPreviewDescription(data.description ?? "");
       setActionError(null);
+      toast.success("AI structured draft ready");
     },
     onError: () => {
-      setActionError("Enhancement failed; you can still create the task directly.");
+      const msg = "Enhancement failed; you can still create the task directly.";
+      setActionError(msg);
+      toast.error(msg);
     },
   });
 
-  const statusCycleMutation = useMutation({
+  const statusUpdateMutation = useMutation({
     mutationFn: ({ id, status }: { id: string; status: TaskStatus }) =>
       apiFetch<TaskOut>(`/tasks/${id}`, {
         method: "PATCH",
         body: JSON.stringify({ status }),
       }),
-    onSuccess: invalidateAll,
+    onSuccess: (updated) => {
+      invalidateAll();
+      toast.success(`Moved "${updated.title}" to ${updated.status.replace("_", " ")}`);
+    },
+    onError: (err) => {
+      toast.error(err instanceof ApiError ? err.detail : "Status update failed");
+    },
   });
 
   const startTimerMutation = useMutation({
-    mutationFn: (taskId: string) =>
-      apiFetch<TimeLogOut>(`/tasks/${taskId}/timer/start`, { method: "POST" }),
-    onSuccess: () => {
+    mutationFn: (task: TaskOut) =>
+      apiFetch<TimeLogOut>(`/tasks/${task.id}/timer/start`, { method: "POST" }).then(
+        (log) => ({ log, wasPending: task.status === "pending" })
+      ),
+    onSuccess: ({ wasPending }) => {
       setActionError(null);
       invalidateAll();
+      toast.success(
+        wasPending
+          ? "Timer started — moved to In Progress"
+          : "Timer started"
+      );
     },
     onError: (err) => {
-      setActionError(
-        err instanceof ApiError ? err.detail : "Unable to start timer."
-      );
+      const msg = err instanceof ApiError ? err.detail : "Unable to start timer.";
+      setActionError(msg);
+      toast.error(msg);
     },
   });
 
   const stopTimerMutation = useMutation({
     mutationFn: (taskId: string) =>
-      apiFetch<TimeLogOut>(`/tasks/${taskId}/timer/stop`, { method: "POST" }),
-    onSuccess: () => {
+      apiFetch<TimeLogOut>(`/tasks/${taskId}/timer/stop`, {
+        method: "POST",
+        body: JSON.stringify({
+          mark_completed: Boolean(user?.auto_complete_on_stop),
+        }),
+      }),
+    onSuccess: (log) => {
       setActionError(null);
       invalidateAll();
+      if (user?.auto_complete_on_stop) {
+        toast.success(
+          `Session logged (${formatHumanDuration(log.duration_seconds ?? 0)}) — task completed`
+        );
+      } else {
+        toast.success(
+          `Session logged (${formatHumanDuration(log.duration_seconds ?? 0)})`,
+          {
+            action: {
+              label: "Mark Completed",
+              onClick: () => {
+                statusUpdateMutation.mutate({
+                  id: log.task_id,
+                  status: "completed",
+                });
+              },
+            },
+          }
+        );
+      }
     },
     onError: (err) => {
-      setActionError(
-        err instanceof ApiError ? err.detail : "Unable to stop timer."
-      );
+      const msg = err instanceof ApiError ? err.detail : "Unable to stop timer.";
+      setActionError(msg);
+      toast.error(msg);
     },
   });
 
@@ -169,11 +213,12 @@ export default function TasksPage() {
       setDeletingTask(null);
       setActionError(null);
       invalidateAll();
+      toast.success("Task archived");
     },
     onError: (err) => {
-      setActionError(
-        err instanceof ApiError ? err.detail : "Unable to delete task."
-      );
+      const msg = err instanceof ApiError ? err.detail : "Unable to delete task.";
+      setActionError(msg);
+      toast.error(msg);
     },
   });
 
@@ -191,21 +236,16 @@ export default function TasksPage() {
     }
   };
 
+  const tasks = tasksQuery.data?.items ?? [];
+
   return (
-    <div className="space-y-6">
+    <FadeContent trigger="mount" duration={300} className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <SplitText
-            text="Tasks"
-            tag="h1"
-            className="text-2xl font-semibold tracking-tight text-[var(--foreground)]"
-            splitType="words"
-            delay={30}
-            duration={0.45}
-            textAlign="left"
-            trigger="mount"
-          />
-          <p className="text-sm text-[var(--muted-foreground)]">
+          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-white">
+            Tasks
+          </h1>
+          <p className="text-sm text-slate-400">
             Capture tasks naturally, track focused sessions, and keep momentum.
           </p>
         </div>
@@ -220,13 +260,13 @@ export default function TasksPage() {
         </Button>
       </div>
 
-      {/* Natural-language Command Bar */}
-      <Card className="p-4">
-        <form onSubmit={handleQuickSubmit} className="space-y-3">
-          <div className="flex flex-col gap-2 sm:flex-row">
+      {/* Unified Command-Style Quick Add Bar */}
+      <div className="rounded-xl border border-white/10 bg-[#111318] p-2 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.05)]">
+        <form onSubmit={handleQuickSubmit} className="space-y-2">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
             <Input
               aria-label="Quick add task"
-              placeholder="Try: 'follow up with designer' or 'audit auth and verify csrf'"
+              placeholder="e.g. Follow up with designer on wireframes"
               value={quickInput}
               onChange={(e) => {
                 setQuickInput(e.target.value);
@@ -235,6 +275,7 @@ export default function TasksPage() {
                   setEnhancePreview(null);
                 }
               }}
+              className="border-transparent bg-transparent focus-visible:ring-0 focus-visible:border-transparent"
             />
             <div className="flex gap-2 shrink-0">
               <Button
@@ -242,7 +283,9 @@ export default function TasksPage() {
                 variant="secondary"
                 onClick={() => {
                   if (quickInput.trim().length < 2) {
-                    setActionError("Enter at least 2 characters to use AI Enhance.");
+                    const msg = "Enter at least 2 characters to use AI Enhance.";
+                    setActionError(msg);
+                    toast.error(msg);
                     return;
                   }
                   enhanceMutation.mutate(quickInput.trim());
@@ -251,13 +294,18 @@ export default function TasksPage() {
               >
                 {enhanceMutation.isPending ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin text-[var(--primary)]" />
+                    <Loader2 className="h-4 w-4 animate-spin text-indigo-400" />
                     Structuring...
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-4 w-4 text-[var(--primary)]" />
-                    AI Enhance
+                    <Sparkles className="h-4 w-4 text-indigo-400" />
+                    <ShinyText
+                      text="AI Enhance"
+                      color="#cbd5e1"
+                      shineColor="#ffffff"
+                      speed={2.5}
+                    />
                   </>
                 )}
               </Button>
@@ -270,103 +318,105 @@ export default function TasksPage() {
             </div>
           </div>
 
-          {enhancePreview && (
-            <div
-              data-testid="ai-suggestion-preview"
-              className="rounded-lg border border-indigo-500/35 bg-indigo-500/10 p-4 space-y-3 animate-stagger-in"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[var(--primary)]">
-                  <Sparkles className="h-3 w-3" />
-                  {enhancePreview.enhanced_by_ai
-                    ? "AI Structured"
-                    : "Smart Formatted"}
-                </span>
-                <span className="text-xs text-[var(--muted-foreground)] truncate max-w-md">
-                  Original: <span className="italic">{enhancePreview.raw_input}</span>
-                </span>
-              </div>
-
-              <div className="space-y-2">
-                <div>
-                  <label
-                    htmlFor="preview-title-input"
-                    className="mb-1 block text-xs font-medium text-[var(--muted-foreground)]"
-                  >
-                    Title
-                  </label>
-                  <Input
-                    id="preview-title-input"
-                    aria-label="Preview title"
-                    value={previewTitle}
-                    onChange={(e) => setPreviewTitle(e.target.value)}
-                    className="font-medium"
-                  />
+          <AnimatePresence>
+            {enhancePreview && (
+              <motion.div
+                key="ai-preview"
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: "auto" }}
+                exit={{ opacity: 0, height: 0 }}
+                transition={{ duration: 0.2 }}
+                data-testid="ai-suggestion-preview"
+                className="overflow-hidden rounded-lg border border-indigo-500/30 bg-[#0D0F13] p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-md border border-indigo-500/30 bg-indigo-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-indigo-300">
+                    <Sparkles className="h-3 w-3" />
+                    AI Structured
+                  </span>
                 </div>
-                <div>
-                  <label
-                    htmlFor="preview-description-input"
-                    className="mb-1 block text-xs font-medium text-[var(--muted-foreground)]"
-                  >
-                    Description
-                  </label>
-                  <Textarea
-                    id="preview-description-input"
-                    aria-label="Preview description"
-                    value={previewDescription}
-                    onChange={(e) => setPreviewDescription(e.target.value)}
-                    placeholder="Structured details..."
-                    className="min-h-[68px] text-xs"
-                  />
-                </div>
-              </div>
 
-              <div className="flex items-center justify-end gap-2 pt-1">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setEnhancePreview(null);
-                    setPreviewTitle("");
-                    setPreviewDescription("");
-                  }}
-                >
-                  Discard
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  disabled={quickCreateMutation.isPending || !previewTitle.trim()}
-                  onClick={() =>
-                    quickCreateMutation.mutate({
-                      raw_input: enhancePreview.raw_input,
-                      title: previewTitle.trim(),
-                      description: previewDescription.trim() || null,
-                    })
-                  }
-                >
-                  {quickCreateMutation.isPending ? "Saving..." : "Save Enhanced Task"}
-                </Button>
-              </div>
-            </div>
-          )}
+                <div className="space-y-2.5">
+                  <div>
+                    <label
+                      htmlFor="preview-title-input"
+                      className="mb-1 block text-xs font-medium text-slate-400"
+                    >
+                      Title
+                    </label>
+                    <Input
+                      id="preview-title-input"
+                      aria-label="Preview title"
+                      value={previewTitle}
+                      onChange={(e) => setPreviewTitle(e.target.value)}
+                      className="font-medium"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="preview-description-input"
+                      className="mb-1 block text-xs font-medium text-slate-400"
+                    >
+                      Description
+                    </label>
+                    <Textarea
+                      id="preview-description-input"
+                      aria-label="Preview description"
+                      value={previewDescription}
+                      onChange={(e) => setPreviewDescription(e.target.value)}
+                      placeholder="Structured details..."
+                      className="min-h-[68px] text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setEnhancePreview(null);
+                      setPreviewTitle("");
+                      setPreviewDescription("");
+                    }}
+                  >
+                    Discard
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={quickCreateMutation.isPending || !previewTitle.trim()}
+                    onClick={() =>
+                      quickCreateMutation.mutate({
+                        raw_input: enhancePreview.raw_input,
+                        title: previewTitle.trim(),
+                        description: previewDescription.trim() || null,
+                      })
+                    }
+                  >
+                    {quickCreateMutation.isPending ? "Saving..." : "Save Enhanced Task"}
+                  </Button>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
         </form>
-      </Card>
+      </div>
 
       {actionError && (
         <div
           role="alert"
-          className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-300"
+          className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"
         >
           {actionError}
         </div>
       )}
 
-      {/* Filter Tabs & Search */}
+      {/* Filter Tabs with Shared-Element Pill + Search */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div
-          className="inline-flex flex-wrap gap-1 rounded-lg border border-[var(--border)] bg-[var(--muted)] p-1"
+          className="inline-flex flex-wrap gap-1 rounded-lg border border-white/[0.08] bg-[#111318] p-1"
           role="tablist"
           aria-label="Task status filter"
         >
@@ -379,20 +429,25 @@ export default function TasksPage() {
                 aria-selected={active}
                 onClick={() => setStatusFilter(tab.value)}
                 className={cn(
-                  "rounded-md px-3 py-1 text-xs font-medium transition-all duration-150 cursor-pointer",
-                  active
-                    ? "bg-[var(--card)] text-[var(--foreground)] border border-[var(--border)]"
-                    : "text-[var(--muted-foreground)] hover:text-[var(--foreground)] border border-transparent"
+                  "relative rounded-md px-3 py-1.5 text-xs font-medium transition-colors duration-150 cursor-pointer",
+                  active ? "text-white" : "text-slate-400 hover:text-slate-200"
                 )}
               >
-                {tab.label}
+                {active && (
+                  <motion.span
+                    layoutId="task-filter-pill"
+                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    className="absolute inset-0 rounded-md bg-[#6366F1]"
+                  />
+                )}
+                <span className="relative z-10">{tab.label}</span>
               </button>
             );
           })}
         </div>
 
         <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--muted-foreground)]" />
+          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
           <Input
             aria-label="Search tasks"
             placeholder="Search tasks..."
@@ -403,128 +458,138 @@ export default function TasksPage() {
         </div>
       </div>
 
-      {/* Task List */}
+      {/* Task List (Single clean card per row with AnimatePresence) */}
       {tasksQuery.isLoading && (
         <div className="space-y-3">
           {Array.from({ length: 3 }).map((_, i) => (
-            <Card key={i} className="h-24 animate-pulse bg-[var(--muted)]" />
+            <Card key={i} className="h-24 animate-pulse bg-[#111318]" />
           ))}
         </div>
       )}
 
       {tasksQuery.isError && (
-        <Card className="border-rose-500/40 bg-rose-500/10 text-sm text-rose-600 dark:text-rose-300">
+        <Card className="border-rose-500/35 bg-rose-500/10 text-sm text-rose-300">
           Failed to load tasks. Please refresh.
         </Card>
       )}
 
-      {tasksQuery.data && tasksQuery.data.items.length === 0 && (
-        <Card className="text-center py-10">
-          <p className="text-sm text-[var(--foreground)]">No tasks match your view.</p>
-          <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+      {tasksQuery.data && tasks.length === 0 && (
+        <Card className="text-center py-12">
+          <p className="text-sm text-slate-200">No tasks match your view.</p>
+          <p className="mt-1 text-xs text-slate-500">
             Create a task above to start tracking your time.
           </p>
         </Card>
       )}
 
-      {tasksQuery.data && tasksQuery.data.items.length > 0 && (
+      {tasksQuery.data && tasks.length > 0 && (
         <div className="space-y-2.5">
-          {tasksQuery.data.items.map((task, idx) => (
-            <Card
-              key={task.id}
-              interactive
-              style={{ animationDelay: `${Math.min(idx * 35, 240)}ms` }}
-              className={cn(
-                "animate-stagger-in border-l-[3px] flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between",
-                STATUS_BORDER[task.status],
-                task.has_active_timer && "ring-1 ring-emerald-500/40"
-              )}
-            >
-              <div className="min-w-0 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {task.has_active_timer && (
+          <AnimatePresence mode="popLayout">
+            {tasks.map((task) => (
+              <motion.div
+                key={task.id}
+                layout
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.97 }}
+                transition={{ duration: 0.18 }}
+                className={cn(
+                  "obsidian-card obsidian-card-interactive rounded-xl p-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between",
+                  task.has_active_timer && "border-emerald-500/40"
+                )}
+              >
+                <div className="min-w-0 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <span
-                      aria-label="Timer running"
-                      className="h-2 w-2 rounded-full bg-emerald-500 animate-beacon"
+                      aria-hidden="true"
+                      className={cn(
+                        "h-2 w-2 rounded-full",
+                        task.has_active_timer
+                          ? "bg-emerald-400 animate-beacon"
+                          : STATUS_DOT[task.status]
+                      )}
                     />
+                    <Link
+                      href={`/tasks/${task.id}`}
+                      className="text-sm font-semibold text-white hover:text-indigo-400 truncate"
+                    >
+                      {task.title}
+                    </Link>
+                    <span className="inline-flex items-center gap-1 rounded-md border border-white/[0.08] bg-[#0D0F13] px-2 py-0.5 font-mono text-xs tabular-nums text-slate-300">
+                      <Clock className="h-3 w-3 text-slate-400" />
+                      {formatHumanDuration(task.total_tracked_seconds)}
+                    </span>
+                  </div>
+                  {task.description && (
+                    <p className="text-xs text-slate-400 line-clamp-2 whitespace-pre-line pl-4">
+                      {task.description}
+                    </p>
                   )}
-                  <Link
-                    href={`/tasks/${task.id}`}
-                    className="text-sm font-semibold text-[var(--foreground)] hover:text-[var(--primary)] truncate"
-                  >
-                    {task.title}
-                  </Link>
-                  <button
-                    type="button"
-                    title="Click to cycle status"
-                    onClick={() =>
-                      statusCycleMutation.mutate({
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <select
+                    aria-label={`Status for ${task.title}`}
+                    value={task.status}
+                    onChange={(e) =>
+                      statusUpdateMutation.mutate({
                         id: task.id,
-                        status: NEXT_STATUS[task.status],
+                        status: e.target.value as TaskStatus,
                       })
                     }
-                    className="cursor-pointer"
+                    className="h-8 rounded-lg border border-white/10 bg-[#0D0F13] px-2.5 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
                   >
-                    <StatusBadge status={task.status} />
-                  </button>
-                  <span className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--muted)] px-2 py-0.5 font-mono text-xs tabular-nums text-[var(--muted-foreground)]">
-                    <Clock className="h-3 w-3" />
-                    {formatHumanDuration(task.total_tracked_seconds)}
-                  </span>
+                    <option value="pending">Pending</option>
+                    <option value="in_progress">In Progress</option>
+                    <option value="completed">Completed</option>
+                  </select>
+
+                  {task.has_active_timer ? (
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => stopTimerMutation.mutate(task.id)}
+                      disabled={stopTimerMutation.isPending}
+                    >
+                      <Square className="h-3 w-3 fill-current" />
+                      Stop
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="success"
+                      onClick={() => startTimerMutation.mutate(task)}
+                      disabled={startTimerMutation.isPending}
+                    >
+                      <Play className="h-3 w-3 fill-current" />
+                      Start
+                    </Button>
+                  )}
+
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Edit ${task.title}`}
+                    onClick={() => {
+                      setEditingTask(task);
+                      setModalOpen(true);
+                    }}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    aria-label={`Delete ${task.title}`}
+                    onClick={() => setDeletingTask(task)}
+                  >
+                    <Trash2 className="h-4 w-4 text-rose-400" />
+                  </Button>
                 </div>
-                {task.description && (
-                  <p className="text-sm text-[var(--muted-foreground)] line-clamp-2 whitespace-pre-line">
-                    {task.description}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                {task.has_active_timer ? (
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => stopTimerMutation.mutate(task.id)}
-                    disabled={stopTimerMutation.isPending}
-                  >
-                    <Square className="h-3 w-3 fill-current" />
-                    Stop
-                  </Button>
-                ) : (
-                  <Button
-                    size="sm"
-                    variant="success"
-                    onClick={() => startTimerMutation.mutate(task.id)}
-                    disabled={startTimerMutation.isPending}
-                  >
-                    <Play className="h-3 w-3 fill-current" />
-                    Start
-                  </Button>
-                )}
-
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={`Edit ${task.title}`}
-                  onClick={() => {
-                    setEditingTask(task);
-                    setModalOpen(true);
-                  }}
-                >
-                  <Pencil className="h-4 w-4" />
-                </Button>
-
-                <Button
-                  size="icon"
-                  variant="ghost"
-                  aria-label={`Delete ${task.title}`}
-                  onClick={() => setDeletingTask(task)}
-                >
-                  <Trash2 className="h-4 w-4 text-rose-500" />
-                </Button>
-              </div>
-            </Card>
-          ))}
+              </motion.div>
+            ))}
+          </AnimatePresence>
         </div>
       )}
 
@@ -550,6 +615,6 @@ export default function TasksPage() {
         }}
         onCancel={() => setDeletingTask(null)}
       />
-    </div>
+    </FadeContent>
   );
 }

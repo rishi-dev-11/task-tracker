@@ -1,8 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import SplitText from "@/components/SplitText";
+import { AnimatePresence, motion } from "motion/react";
+import FadeContent from "@/components/react-bits/FadeContent";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -34,136 +35,162 @@ export default function TimeLogsPage() {
   const tz = user?.timezone ?? "UTC";
   const data = logsQuery.data;
 
+  const totalPageSeconds = useMemo(
+    () =>
+      (data?.items ?? []).reduce(
+        (acc, log) => acc + (log.duration_seconds ?? 0),
+        0
+      ),
+    [data?.items]
+  );
+
   return (
-    <div className="space-y-6">
+    <FadeContent trigger="mount" duration={300} className="space-y-6">
       <div>
-        <SplitText
-          text="Time-Log History"
-          tag="h1"
-          className="text-2xl font-semibold tracking-tight text-[var(--foreground)]"
-          splitType="words"
-          delay={30}
-          duration={0.45}
-          textAlign="left"
-          trigger="mount"
-        />
-        <p className="text-sm text-[var(--muted-foreground)]">
+        <h1 className="text-2xl font-semibold tracking-[-0.02em] text-white">
+          Time-Log History
+        </h1>
+        <p className="text-sm text-slate-400">
           All timestamps formatted in{" "}
-          <span className="font-mono text-xs font-medium text-[var(--foreground)]">
-            {tz}
-          </span>
-          .
+          <span className="font-mono text-xs text-slate-200">{tz}</span>.
         </p>
       </div>
 
-      <Card className="flex flex-wrap items-end gap-4">
-        <div>
-          <label
-            htmlFor="from-date"
-            className="mb-1 block text-xs font-medium text-[var(--muted-foreground)]"
-          >
-            From date
-          </label>
-          <Input
-            id="from-date"
-            type="date"
-            className="font-mono text-xs"
-            value={fromDate}
-            onChange={(e) => {
-              setFromDate(e.target.value);
-              setOffset(0);
-            }}
-          />
-        </div>
-        <div>
-          <label
-            htmlFor="to-date"
-            className="mb-1 block text-xs font-medium text-[var(--muted-foreground)]"
-          >
-            To date
-          </label>
-          <Input
-            id="to-date"
-            type="date"
-            className="font-mono text-xs"
-            value={toDate}
-            onChange={(e) => {
-              setToDate(e.target.value);
-              setOffset(0);
-            }}
-          />
-        </div>
-        {(fromDate || toDate) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setFromDate("");
-              setToDate("");
-              setOffset(0);
-            }}
-          >
-            Clear filters
-          </Button>
-        )}
-      </Card>
+      <Card className="p-0 overflow-hidden">
+        {/* Filter Header */}
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] bg-[#0D0F13]/60 px-5 py-4">
+          <div className="flex flex-wrap items-end gap-4">
+            <div>
+              <label
+                htmlFor="from-date"
+                className="mb-1 block text-xs font-medium text-slate-400"
+              >
+                From date
+              </label>
+              <Input
+                id="from-date"
+                type="date"
+                className="font-mono text-xs"
+                value={fromDate}
+                onChange={(e) => {
+                  setFromDate(e.target.value);
+                  setOffset(0);
+                }}
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="to-date"
+                className="mb-1 block text-xs font-medium text-slate-400"
+              >
+                To date
+              </label>
+              <Input
+                id="to-date"
+                type="date"
+                className="font-mono text-xs"
+                value={toDate}
+                onChange={(e) => {
+                  setToDate(e.target.value);
+                  setOffset(0);
+                }}
+              />
+            </div>
+            {(fromDate || toDate) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setFromDate("");
+                  setToDate("");
+                  setOffset(0);
+                }}
+              >
+                Clear filters
+              </Button>
+            )}
+          </div>
 
-      <Card className="overflow-x-auto p-0">
-        {logsQuery.isLoading ? (
-          <div className="p-6 text-sm text-[var(--muted-foreground)]">
-            Loading time logs...
-          </div>
-        ) : logsQuery.isError ? (
-          <div className="p-6 text-sm text-rose-500">
-            Unable to load time logs.
-          </div>
-        ) : data && data.items.length === 0 ? (
-          <div className="p-8 text-center text-sm text-[var(--muted-foreground)]">
-            No time-log sessions found.
-          </div>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-[var(--border)] bg-[var(--muted)]/50 text-xs uppercase text-[var(--muted-foreground)]">
-              <tr>
-                <th className="px-5 py-3">Task</th>
-                <th className="px-5 py-3">Started</th>
-                <th className="px-5 py-3">Ended</th>
-                <th className="px-5 py-3 text-right">Duration</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border)]">
-              {data?.items.map((log) => (
-                <tr key={log.id} className="hover:bg-[var(--muted)]/40 transition-colors">
-                  <td className="px-5 py-3 font-medium text-[var(--foreground)]">
-                    {log.task_title}
-                    {log.task_deleted && (
-                      <span className="ml-2 rounded-md border border-[var(--border)] px-1.5 py-0.5 text-[11px] text-[var(--muted-foreground)]">
-                        Archived
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-5 py-3 font-mono text-xs tabular-nums text-[var(--muted-foreground)]">
-                    {formatTimestampInTz(log.started_at, tz)}
-                  </td>
-                  <td className="px-5 py-3 font-mono text-xs tabular-nums text-[var(--muted-foreground)]">
-                    {log.ended_at
-                      ? formatTimestampInTz(log.ended_at, tz)
-                      : "Running"}
-                  </td>
-                  <td className="px-5 py-3 text-right font-mono text-xs font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
-                    {log.duration_seconds !== null
-                      ? formatHumanDuration(log.duration_seconds)
-                      : "Active"}
-                  </td>
+          {data && (
+            <div className="text-right">
+              <span className="block text-[11px] uppercase tracking-wider text-slate-500">
+                Page Duration Total
+              </span>
+              <span className="font-mono text-sm font-semibold tabular-nums text-indigo-300">
+                {formatHumanDuration(totalPageSeconds)}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Table */}
+        <div className="overflow-x-auto">
+          {logsQuery.isLoading ? (
+            <div className="p-6 text-sm text-slate-400">
+              Loading time logs...
+            </div>
+          ) : logsQuery.isError ? (
+            <div className="p-6 text-sm text-rose-400">
+              Unable to load time logs.
+            </div>
+          ) : data && data.items.length === 0 ? (
+            <div className="p-10 text-center text-sm text-slate-400">
+              No time-log sessions found.
+            </div>
+          ) : (
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-white/[0.08] bg-[#0D0F13]/40 text-xs uppercase text-slate-400">
+                <tr>
+                  <th className="px-5 py-3">Task</th>
+                  <th className="px-5 py-3">Started</th>
+                  <th className="px-5 py-3">Ended</th>
+                  <th className="px-5 py-3 text-right">Duration</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
+              </thead>
+              <tbody className="divide-y divide-white/[0.06]">
+                <AnimatePresence initial={false}>
+                  {data?.items.map((log) => (
+                    <motion.tr
+                      key={log.id}
+                      layout
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.15 }}
+                      className="odd:bg-transparent even:bg-white/[0.015] hover:bg-white/[0.04] transition-colors"
+                    >
+                      <td className="px-5 py-3.5 font-medium text-slate-100">
+                        {log.task_title}
+                        {log.task_deleted && (
+                          <span className="ml-2 rounded-md border border-white/10 px-1.5 py-0.5 text-[11px] text-slate-400">
+                            Archived
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-xs tabular-nums text-slate-400">
+                        {formatTimestampInTz(log.started_at, tz)}
+                      </td>
+                      <td className="px-5 py-3.5 font-mono text-xs tabular-nums text-slate-400">
+                        {log.ended_at
+                          ? formatTimestampInTz(log.ended_at, tz)
+                          : "Running"}
+                      </td>
+                      <td className="px-5 py-3.5 text-right font-mono text-xs font-medium tabular-nums text-emerald-400">
+                        {log.duration_seconds !== null
+                          ? formatHumanDuration(log.duration_seconds)
+                          : "Active"}
+                      </td>
+                    </motion.tr>
+                  ))}
+                </AnimatePresence>
+              </tbody>
+            </table>
+          )}
+        </div>
       </Card>
 
       {data && data.total > PAGE_SIZE && (
-        <div className="flex items-center justify-between text-sm text-[var(--muted-foreground)]">
+        <div className="flex items-center justify-between text-sm text-slate-400">
           <span className="font-mono text-xs tabular-nums">
             Showing {offset + 1}–{Math.min(offset + PAGE_SIZE, data.total)} of{" "}
             {data.total}
@@ -188,6 +215,6 @@ export default function TimeLogsPage() {
           </div>
         </div>
       )}
-    </div>
+    </FadeContent>
   );
 }

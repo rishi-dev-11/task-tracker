@@ -2,6 +2,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { apiFetch } from "@/lib/api-client";
 import type { UserOut } from "@/types/api";
 
@@ -23,7 +24,11 @@ export function useLogout() {
     mutationFn: () => apiFetch<void>("/auth/logout", { method: "POST" }),
     onSuccess: () => {
       queryClient.clear();
+      toast.success("Signed out");
       router.replace("/login");
+    },
+    onError: () => {
+      toast.error("Failed to sign out");
     },
   });
 }

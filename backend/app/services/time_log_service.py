@@ -107,7 +107,13 @@ class TimeLogService:
         await self._db.refresh(new_log)
         return _to_time_log_out(new_log, task), True
 
-    async def stop_task_timer(self, user_id: UUID, task_id: UUID) -> TimeLogOut:
+    async def stop_task_timer(
+        self,
+        user_id: UUID,
+        task_id: UUID,
+        *,
+        mark_completed: bool = False,
+    ) -> TimeLogOut:
         """Stop the active timer on task_id for user_id."""
         task_res = await self._db.execute(
             select(Task).where(
@@ -138,11 +144,18 @@ class TimeLogService:
             now,
             active_log.started_at + timedelta(microseconds=1),
         )
+        if mark_completed:
+            task.status = TaskStatus.COMPLETED
         await self._db.commit()
         await self._db.refresh(active_log)
         return _to_time_log_out(active_log, task)
 
-    async def stop_active_timer(self, user_id: UUID) -> TimeLogOut:
+    async def stop_active_timer(
+        self,
+        user_id: UUID,
+        *,
+        mark_completed: bool = False,
+    ) -> TimeLogOut:
         """Stop whichever timer is currently active for user_id."""
         stmt = (
             select(TimeLog, Task)
@@ -163,6 +176,8 @@ class TimeLogService:
             now,
             active_log.started_at + timedelta(microseconds=1),
         )
+        if mark_completed:
+            task.status = TaskStatus.COMPLETED
         await self._db.commit()
         await self._db.refresh(active_log)
         return _to_time_log_out(active_log, task)

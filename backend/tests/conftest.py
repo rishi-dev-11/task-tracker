@@ -20,7 +20,12 @@ from app.main import create_app
 async def test_engine() -> AsyncGenerator[AsyncEngine, None]:
     """Create a clean schema on the isolated test database for each test."""
     settings = get_settings()
-    engine = create_async_engine(settings.test_database_url, pool_pre_ping=True)
+    test_url = settings.test_database_url.replace("@localhost:", "@127.0.0.1:")
+    engine = create_async_engine(
+        test_url,
+        pool_pre_ping=True,
+        connect_args={"ssl": False},
+    )
     async with engine.begin() as conn:
         await conn.execute(text("CREATE EXTENSION IF NOT EXISTS citext"))
         await conn.run_sync(Base.metadata.drop_all)

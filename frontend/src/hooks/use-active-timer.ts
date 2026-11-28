@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { apiFetch } from "@/lib/api-client";
+import { toast } from "sonner";
+import { ApiError, apiFetch } from "@/lib/api-client";
+import { formatHumanDuration } from "@/lib/utils";
 import type { ActiveTimerOut, TimeLogOut } from "@/types/api";
 
 export const ACTIVE_TIMER_QUERY_KEY = ["time-logs", "active"] as const;
@@ -48,14 +50,50 @@ export function useActiveTimer(enabled = true) {
     return () => window.clearInterval(interval);
   }, [query.data]);
 
+  const invalidateAll = () => {
+    queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    queryClient.invalidateQueries({ queryKey: ["active-timer"] });
+    queryClient.invalidateQueries({ queryKey: ["time-logs"] });
+    queryClient.invalidateQueries({ queryKey: ["daily-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["weekly-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["summaries"] });
+  };
+
   const stopMutation = useMutation({
     mutationFn: () =>
       apiFetch<TimeLogOut>("/time-logs/active/stop", { method: "POST" }),
-    onSuccess: () => {
+    onSuccess: (log) => {
       queryClient.setQueryData(ACTIVE_TIMER_QUERY_KEY, null);
-      queryClient.invalidateQueries({ queryKey: ["time-logs"] });
-      queryClient.invalidateQueries({ queryKey: ["tasks"] });
-      queryClient.invalidateQueries({ queryKey: ["summaries"] });
+      invalidateAll();
+      toast.success(
+        `Session logged (${formatHumanDuration(log.duration_seconds ?? 0)})`,
+        {
+          action: {
+            label: "Mark Completed",
+            onClick: async () => {
+              try {
+                await apiFetch(`/tasks/${log.task_id}`, {
+                  method: "PATCH",
+                  body: JSON.stringify({ status: "completed" }),
+                });
+                invalidateAll();
+                toast.success("Task marked as completed");
+              } catch (err) {
+                toast.error(
+                  err instanceof ApiError
+                    ? err.detail
+                    : "Could not mark task completed"
+                );
+              }
+            },
+          },
+        }
+      );
+    },
+    onError: (err) => {
+      toast.error(
+        err instanceof ApiError ? err.detail : "Unable to stop timer."
+      );
     },
   });
 
@@ -67,6 +105,7 @@ export function useActiveTimer(enabled = true) {
     activeTimer: query.data ?? null,
     isLoading: query.isLoading,
     elapsedSeconds,
+    serverOffsetMs,
     stopActiveTimer: stopMutation.mutateAsync,
     isStopping: stopMutation.isPending,
   };

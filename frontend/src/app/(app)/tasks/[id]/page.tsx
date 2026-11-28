@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Clock, Play, Square, Trash2 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, StatusBadge } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -40,8 +41,11 @@ export default function TaskDetailPage() {
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ["tasks"] });
+    queryClient.invalidateQueries({ queryKey: ["active-timer"] });
     queryClient.invalidateQueries({ queryKey: ACTIVE_TIMER_QUERY_KEY });
     queryClient.invalidateQueries({ queryKey: ["time-logs"] });
+    queryClient.invalidateQueries({ queryKey: ["daily-summary"] });
+    queryClient.invalidateQueries({ queryKey: ["weekly-summary"] });
     queryClient.invalidateQueries({ queryKey: ["summaries"] });
   };
 
@@ -51,7 +55,10 @@ export default function TaskDetailPage() {
         method: "PATCH",
         body: JSON.stringify({ status }),
       }),
-    onSuccess: invalidateAll,
+    onSuccess: (updated) => {
+      invalidateAll();
+      toast.success(`Status updated to ${updated.status.replace("_", " ")}`);
+    },
   });
 
   const startMutation = useMutation({
@@ -62,9 +69,13 @@ export default function TaskDetailPage() {
     onSuccess: () => {
       setErrorMsg(null);
       invalidateAll();
+      toast.success("Timer started");
     },
-    onError: (err) =>
-      setErrorMsg(err instanceof ApiError ? err.detail : "Cannot start timer."),
+    onError: (err) => {
+      const msg = err instanceof ApiError ? err.detail : "Cannot start timer.";
+      setErrorMsg(msg);
+      toast.error(msg);
+    },
   });
 
   const stopMutation = useMutation({
@@ -72,12 +83,24 @@ export default function TaskDetailPage() {
       apiFetch<TimeLogOut>(`/tasks/${params.id}/timer/stop`, {
         method: "POST",
       }),
-    onSuccess: () => {
+    onSuccess: (log) => {
       setErrorMsg(null);
       invalidateAll();
+      toast.success(
+        `Session logged (${formatHumanDuration(log.duration_seconds ?? 0)})`,
+        {
+          action: {
+            label: "Mark Completed",
+            onClick: () => statusMutation.mutate("completed"),
+          },
+        }
+      );
     },
-    onError: (err) =>
-      setErrorMsg(err instanceof ApiError ? err.detail : "Cannot stop timer."),
+    onError: (err) => {
+      const msg = err instanceof ApiError ? err.detail : "Cannot stop timer.";
+      setErrorMsg(msg);
+      toast.error(msg);
+    },
   });
 
   const deleteMutation = useMutation({
@@ -85,6 +108,7 @@ export default function TaskDetailPage() {
       apiFetch<void>(`/tasks/${params.id}`, { method: "DELETE" }),
     onSuccess: () => {
       invalidateAll();
+      toast.success("Task archived");
       router.replace("/tasks");
     },
   });
@@ -158,7 +182,7 @@ export default function TaskDetailPage() {
               onChange={(e) =>
                 statusMutation.mutate(e.target.value as TaskStatus)
               }
-              className="h-8 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs text-[var(--foreground)]"
+              className="h-8 rounded-lg border border-white/10 bg-[#0D0F13] px-2.5 text-xs text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
             >
               <option value="pending">Pending</option>
               <option value="in_progress">In Progress</option>

@@ -10,8 +10,8 @@ export function Card({
   return (
     <div
       className={cn(
-        "surface-card rounded-xl p-5",
-        interactive && "surface-card-interactive",
+        "obsidian-card rounded-xl p-5",
+        interactive && "obsidian-card-interactive",
         className
       )}
       {...props}
@@ -19,18 +19,21 @@ export function Card({
   );
 }
 
-const STATUS_STYLES: Record<TaskStatus, { label: string; classes: string }> = {
+const STATUS_STYLES: Record<TaskStatus, { label: string; dot: string; classes: string }> = {
   pending: {
     label: "Pending",
-    classes: "bg-amber-500/10 text-amber-600 dark:text-amber-300 border-amber-500/25",
+    dot: "bg-amber-400",
+    classes: "bg-amber-500/10 text-amber-300 border-amber-500/20",
   },
   in_progress: {
     label: "In Progress",
-    classes: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border-indigo-500/25",
+    dot: "bg-sky-400",
+    classes: "bg-sky-500/10 text-sky-300 border-sky-500/20",
   },
   completed: {
     label: "Completed",
-    classes: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/25",
+    dot: "bg-emerald-400",
+    classes: "bg-emerald-500/10 text-emerald-300 border-emerald-500/20",
   },
 };
 
@@ -39,10 +42,11 @@ export function StatusBadge({ status }: { status: TaskStatus }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
         cfg.classes
       )}
     >
+      <span className={cn("h-1.5 w-1.5 rounded-full", cfg.dot)} />
       {cfg.label}
     </span>
   );

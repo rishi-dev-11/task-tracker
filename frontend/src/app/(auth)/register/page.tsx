@@ -8,9 +8,9 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useQueryClient } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
-import SplitText from "@/components/SplitText";
+import { toast } from "sonner";
+import SpotlightCard from "@/components/react-bits/SpotlightCard";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ApiError, apiFetch } from "@/lib/api-client";
 import { AUTH_ME_QUERY_KEY } from "@/hooks/use-auth";
@@ -61,33 +61,32 @@ export default function RegisterPage() {
         body: JSON.stringify(values),
       });
       queryClient.setQueryData(AUTH_ME_QUERY_KEY, user);
+      toast.success("Account created");
       router.replace("/dashboard");
     } catch (err) {
-      setServerError(
-        err instanceof ApiError ? err.detail : "Unable to register right now."
-      );
+      const msg =
+        err instanceof ApiError ? err.detail : "Unable to register right now.";
+      setServerError(msg);
+      toast.error(msg);
     }
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4 py-12">
-      <Card className="w-full max-w-md p-7 animate-stagger-in">
+    <div className="flex min-h-screen items-center justify-center bg-[#090A0D] px-4 py-12">
+      <SpotlightCard
+        theme="dark"
+        spotlightColor="rgba(99, 102, 241, 0.14)"
+        className="w-full max-w-md rounded-2xl border border-white/10 bg-[#111318] p-8 shadow-2xl"
+      >
         <div className="flex items-center gap-3 mb-6">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)]">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#6366F1] text-white">
             <Clock className="h-4 w-4" />
           </span>
           <div>
-            <SplitText
-              text="Create account"
-              tag="h1"
-              className="text-xl font-semibold tracking-tight text-[var(--foreground)]"
-              splitType="words"
-              delay={30}
-              duration={0.45}
-              textAlign="left"
-              trigger="mount"
-            />
-            <p className="text-xs text-[var(--muted-foreground)]">
+            <h1 className="text-xl font-semibold tracking-[-0.02em] text-white">
+              Create account
+            </h1>
+            <p className="text-xs text-slate-400">
               Start tracking tasks and daily productivity
             </p>
           </div>
@@ -96,7 +95,7 @@ export default function RegisterPage() {
         {serverError && (
           <div
             role="alert"
-            className="mb-4 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-sm text-rose-600 dark:text-rose-300"
+            className="mb-4 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-sm text-rose-300"
           >
             {serverError}
           </div>
@@ -106,7 +105,7 @@ export default function RegisterPage() {
           <div>
             <label
               htmlFor="register-email"
-              className="mb-1.5 block text-sm font-medium text-[var(--foreground)]"
+              className="mb-1.5 block text-xs font-medium text-slate-300"
             >
               Email
             </label>
@@ -118,14 +117,14 @@ export default function RegisterPage() {
               {...register("email")}
             />
             {errors.email && (
-              <p className="mt-1 text-xs text-rose-500">{errors.email.message}</p>
+              <p className="mt-1 text-xs text-rose-400">{errors.email.message}</p>
             )}
           </div>
 
           <div>
             <label
               htmlFor="register-password"
-              className="mb-1.5 block text-sm font-medium text-[var(--foreground)]"
+              className="mb-1.5 block text-xs font-medium text-slate-300"
             >
               Password
             </label>
@@ -137,7 +136,7 @@ export default function RegisterPage() {
               {...register("password")}
             />
             {errors.password && (
-              <p className="mt-1 text-xs text-rose-500">
+              <p className="mt-1 text-xs text-rose-400">
                 {errors.password.message}
               </p>
             )}
@@ -146,7 +145,7 @@ export default function RegisterPage() {
           <div>
             <label
               htmlFor="register-timezone"
-              className="mb-1.5 block text-sm font-medium text-[var(--foreground)]"
+              className="mb-1.5 block text-xs font-medium text-slate-300"
             >
               Timezone (auto-detected)
             </label>
@@ -157,7 +156,7 @@ export default function RegisterPage() {
               {...register("timezone")}
             />
             {errors.timezone && (
-              <p className="mt-1 text-xs text-rose-500">
+              <p className="mt-1 text-xs text-rose-400">
                 {errors.timezone.message}
               </p>
             )}
@@ -168,16 +167,16 @@ export default function RegisterPage() {
           </Button>
         </form>
 
-        <p className="mt-6 text-center text-sm text-[var(--muted-foreground)]">
+        <p className="mt-6 text-center text-sm text-slate-400">
           Already have an account?{" "}
           <Link
             href="/login"
-            className="font-medium text-[var(--primary)] hover:underline"
+            className="font-medium text-indigo-400 hover:text-indigo-300 hover:underline"
           >
             Sign in
           </Link>
         </p>
-      </Card>
+      </SpotlightCard>
     </div>
   );
 }

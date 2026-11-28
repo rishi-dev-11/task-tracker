@@ -53,14 +53,38 @@ async def authenticate_user(
     return user
 
 
-async def update_user_timezone(
+async def update_user_preferences(
     db: AsyncSession,
     *,
     user: User,
-    timezone: str,
+    timezone: str | None = None,
+    daily_focus_target_minutes: int | None = None,
+    auto_complete_on_stop: bool | None = None,
+    idle_reminder_enabled: bool | None = None,
 ) -> User:
-    """Update the authenticated user's IANA timezone."""
-    user.timezone = timezone
+    """Update the authenticated user's preferences."""
+    if timezone is not None:
+        user.timezone = timezone
+    if daily_focus_target_minutes is not None:
+        user.daily_focus_target_minutes = daily_focus_target_minutes
+    if auto_complete_on_stop is not None:
+        user.auto_complete_on_stop = auto_complete_on_stop
+    if idle_reminder_enabled is not None:
+        user.idle_reminder_enabled = idle_reminder_enabled
     await db.commit()
     await db.refresh(user)
     return user
+
+
+async def change_user_password(
+    db: AsyncSession,
+    *,
+    user: User,
+    current_password: str,
+    new_password: str,
+) -> None:
+    """Verify current password and update to a new Argon2id hash."""
+    if not verify_password(current_password, user.password_hash):
+        raise InvalidCredentialsError("Current password is incorrect.")
+    user.password_hash = hash_password(new_password)
+    await db.commit()

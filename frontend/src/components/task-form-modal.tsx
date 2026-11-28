@@ -4,7 +4,9 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import { AnimatePresence, motion } from "motion/react";
 import { Sparkles } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { ApiError, apiFetch } from "@/lib/api-client";
@@ -37,7 +39,6 @@ function TaskFormModalBody({
   const isEdit = Boolean(task);
   const [rawInput, setRawInput] = useState(task?.raw_input ?? "");
   const [enhancing, setEnhancing] = useState(false);
-  const [enhanceNotice, setEnhanceNotice] = useState<string | null>(null);
   const [serverError, setServerError] = useState<string | null>(null);
 
   const {
@@ -57,7 +58,6 @@ function TaskFormModalBody({
   const handleEnhance = async () => {
     if (rawInput.trim().length < 2) return;
     setEnhancing(true);
-    setEnhanceNotice(null);
     try {
       const suggestion = await apiFetch<TaskEnhanceResponse>("/tasks/enhance", {
         method: "POST",
@@ -67,13 +67,9 @@ function TaskFormModalBody({
       setValue("description", suggestion.description ?? "", {
         shouldValidate: true,
       });
-      setEnhanceNotice(
-        suggestion.enhanced_by_ai
-          ? "AI Structured. Original input preserved."
-          : "Smart Formatted. Original input preserved."
-      );
+      toast.success("Task structured");
     } catch {
-      setEnhanceNotice("Could not enhance right now; you can still save directly.");
+      toast.error("Could not structure note right now.");
     } finally {
       setEnhancing(false);
     }
@@ -103,38 +99,51 @@ function TaskFormModalBody({
         });
       }
       onSaved();
+      toast.success(isEdit ? "Task updated" : "Task created");
       onClose();
     } catch (err) {
-      setServerError(
-        err instanceof ApiError ? err.detail : "Failed to save task."
-      );
+      const msg = err instanceof ApiError ? err.detail : "Failed to save task.";
+      setServerError(msg);
+      toast.error(msg);
     }
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+    <motion.div
+      key="task-modal-backdrop"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.16 }}
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="task-modal-title"
     >
-      <div className="surface-card w-full max-w-lg rounded-xl p-6 shadow-xl">
-        <h2 id="task-modal-title" className="text-lg font-semibold text-[var(--foreground)]">
+      <motion.div
+        key="task-modal-panel"
+        initial={{ opacity: 0, scale: 0.96 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.96 }}
+        transition={{ duration: 0.18, ease: "easeOut" }}
+        className="obsidian-card w-full max-w-lg rounded-2xl p-6 shadow-2xl"
+      >
+        <h2 id="task-modal-title" className="text-lg font-semibold tracking-[-0.02em] text-white">
           {isEdit ? "Edit Task" : "New Task"}
         </h2>
 
         {!isEdit && (
-          <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--muted)] p-3.5">
+          <div className="mt-4 rounded-xl border border-white/[0.08] bg-[#0D0F13] p-3.5">
             <label
               htmlFor="modal-raw-input"
-              className="mb-1.5 block text-xs font-medium text-[var(--muted-foreground)]"
+              className="mb-1.5 block text-xs font-medium text-slate-400"
             >
-              Natural-language note (optional)
+              Task note
             </label>
             <div className="flex gap-2">
               <Input
                 id="modal-raw-input"
-                placeholder="e.g. Audit auth middleware and verify CSRF headers"
+                placeholder="e.g. Follow up with designer on wireframes"
                 value={rawInput}
                 onChange={(e) => setRawInput(e.target.value)}
               />
@@ -142,22 +151,19 @@ function TaskFormModalBody({
                 type="button"
                 variant="secondary"
                 onClick={handleEnhance}
-                disabled={enhancing || !rawInput.trim()}
+                disabled={enhancing || rawInput.trim().length < 2}
               >
-                <Sparkles className="h-4 w-4 text-[var(--primary)]" />
-                {enhancing ? "..." : "Enhance"}
+                <Sparkles className="h-4 w-4 text-indigo-400" />
+                {enhancing ? "Structuring..." : "Enhance"}
               </Button>
             </div>
-            {enhanceNotice && (
-              <p className="mt-1.5 text-xs text-[var(--primary)]">{enhanceNotice}</p>
-            )}
           </div>
         )}
 
         {serverError && (
           <div
             role="alert"
-            className="mt-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-sm text-rose-200"
+            className="mt-4 rounded-lg border border-rose-500/35 bg-rose-500/10 px-3.5 py-2.5 text-sm text-rose-300"
           >
             {serverError}
           </div>
@@ -192,7 +198,7 @@ function TaskFormModalBody({
             </label>
             <Textarea
               id="task-desc-input"
-              placeholder="Optional details or acceptance criteria..."
+              placeholder="Key deliverables, links, or checklist items..."
               {...register("description")}
             />
           </div>
@@ -206,7 +212,7 @@ function TaskFormModalBody({
             </label>
             <select
               id="task-status-select"
-              className="flex h-10 w-full rounded-xl border border-slate-700/80 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+              className="flex h-9 w-full rounded-lg border border-white/10 bg-[#0D0F13] px-3 py-1.5 text-sm text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/30"
               {...register("status")}
             >
               <option value="pending">Pending</option>
@@ -228,8 +234,8 @@ function TaskFormModalBody({
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -239,13 +245,16 @@ export function TaskFormModal({
   onClose,
   onSaved,
 }: TaskFormModalProps) {
-  if (!open) return null;
   return (
-    <TaskFormModalBody
-      key={task?.id ?? "new"}
-      task={task}
-      onClose={onClose}
-      onSaved={onSaved}
-    />
+    <AnimatePresence>
+      {open && (
+        <TaskFormModalBody
+          key={task?.id ?? "new"}
+          task={task}
+          onClose={onClose}
+          onSaved={onSaved}
+        />
+      )}
+    </AnimatePresence>
   );
 }

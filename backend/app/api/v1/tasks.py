@@ -18,8 +18,8 @@ from app.schemas.task import (
     TaskSortBy,
     TaskUpdateRequest,
 )
-from app.schemas.time_log import TimeLogOut
-from app.services.enhance_service import enhance_task_input
+from app.schemas.time_log import TimeLogOut, TimerStopRequest
+from app.services.ai_service import enhance_task_input
 from app.services.task_service import TaskNotFoundError, TaskService
 from app.services.time_log_service import (
     ActiveTimerConflictError,
@@ -181,11 +181,16 @@ async def stop_task_timer(
     task_id: UUID,
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
+    payload: TimerStopRequest | None = None,
 ) -> TimeLogOut:
-    """Stop the active timer on task_id."""
+    """Stop the active timer on task_id, optionally marking the task completed."""
     service = TimeLogService(db)
     try:
-        return await service.stop_task_timer(current_user.id, task_id)
+        return await service.stop_task_timer(
+            current_user.id,
+            task_id,
+            mark_completed=payload.mark_completed if payload else False,
+        )
     except TaskNotFoundError as exc:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

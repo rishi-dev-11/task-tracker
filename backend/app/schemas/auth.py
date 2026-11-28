@@ -47,15 +47,27 @@ class LoginRequest(BaseModel):
         return str(value).strip().lower()
 
 
-class UpdateTimezoneRequest(BaseModel):
-    """Request payload for updating the current user's timezone."""
+class UpdatePreferencesRequest(BaseModel):
+    """Request payload for updating the current user's preferences."""
 
-    timezone: str = Field(min_length=1, max_length=64)
+    timezone: str | None = Field(default=None, min_length=1, max_length=64)
+    daily_focus_target_minutes: int | None = Field(default=None, ge=15, le=960)
+    auto_complete_on_stop: bool | None = None
+    idle_reminder_enabled: bool | None = None
 
     @field_validator("timezone")
     @classmethod
-    def check_timezone(cls, value: str) -> str:
+    def check_timezone(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
         return validate_iana_timezone(value)
+
+
+class ChangePasswordRequest(BaseModel):
+    """Request payload for changing the current user's password."""
+
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 class UserOut(BaseModel):
@@ -66,5 +78,8 @@ class UserOut(BaseModel):
     id: UUID
     email: str
     timezone: str
+    daily_focus_target_minutes: int = 240
+    auto_complete_on_stop: bool = False
+    idle_reminder_enabled: bool = False
     created_at: datetime
     updated_at: datetime

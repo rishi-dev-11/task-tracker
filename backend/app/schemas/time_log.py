@@ -6,6 +6,12 @@ from pydantic import BaseModel, ConfigDict
 from app.models.task import TaskStatus
 
 
+class TimerStopRequest(BaseModel):
+    """Optional payload when stopping an active timer."""
+
+    mark_completed: bool = False
+
+
 class TimeLogOut(BaseModel):
     """Public time-log record."""
 

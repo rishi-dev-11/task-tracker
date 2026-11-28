@@ -86,12 +86,18 @@ async def test_timer_start_stop_idempotency_conflict_and_history(
     stop1_again = await client.post(f"/api/v1/tasks/{task1_id}/timer/stop", headers=headers)
     assert stop1_again.status_code == 409
 
-    # Start task2, then stop via /api/v1/time-logs/active/stop
+    # Start task2, then stop with mark_completed=true -> task2 transitions to completed
     start2 = await client.post(f"/api/v1/tasks/{task2_id}/timer/start", headers=headers)
     assert start2.status_code == 201
-    stop_active = await client.post("/api/v1/time-logs/active/stop", headers=headers)
+    stop_active = await client.post(
+        "/api/v1/time-logs/active/stop",
+        json={"mark_completed": True},
+        headers=headers,
+    )
     assert stop_active.status_code == 200
     assert stop_active.json()["task_id"] == str(task2_id)
+    task2_detail = await client.get(f"/api/v1/tasks/{task2_id}")
+    assert task2_detail.json()["status"] == "completed"
 
     # Soft-delete task1 and verify /api/v1/time-logs still shows task1 with task_deleted=True
     del_res = await client.delete(f"/api/v1/tasks/{task1_id}", headers=headers)
@@ -104,6 +110,12 @@ async def test_timer_start_stop_idempotency_conflict_and_history(
     assert by_task[str(task1_id)]["task_deleted"] is True
     assert by_task[str(task1_id)]["task_title"] == "Task One"
     assert by_task[str(task2_id)]["task_deleted"] is False
+
+    export_res = await client.get("/api/v1/time-logs/export")
+    assert export_res.status_code == 200
+    assert "text/csv" in export_res.headers["content-type"]
+    assert "task_title,task_deleted,started_at,ended_at,duration_seconds" in export_res.text
+    assert "Task One" in export_res.text
 
 
 async def test_cross_user_timer_isolation(client: AsyncClient) -> None:

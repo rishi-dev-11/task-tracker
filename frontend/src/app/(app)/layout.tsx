@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { AppShell } from "@/components/app-shell";
+import { AppShell, AppShellSkeleton } from "@/components/app-shell";
 
 export default function ProtectedAppLayout({
   children,
@@ -7,7 +7,7 @@ export default function ProtectedAppLayout({
   children: React.ReactNode;
 }) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<AppShellSkeleton />}>
       <AppShell>{children}</AppShell>
     </Suspense>
   );

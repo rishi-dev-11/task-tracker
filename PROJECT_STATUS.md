@@ -26,6 +26,6 @@
 
 ## Verified Checks
 
-- Backend: `ruff check .` (0 errors), `mypy app tests scripts` (41 files, 0 issues), `pytest -v` (21/21 passed).
+- Backend: `alembic upgrade head` (`0002_user_preferences`), `ruff check .` (0 errors), `mypy app tests scripts` (42 files, 0 issues), `pytest -v` (21/21 passed).
 - Frontend: `npm test` (5/5 passed), `npm run typecheck` (0 errors), `npm run lint` (0 errors), `npm run build` (passed).
-- UI Refactor: Installed `@react-bits/SplitText-JS-CSS` via `shadcn`, refactored `globals.css`, `layout.tsx`, `AppShell`, and all routes with semantic light/dark tokens, 1px borders, and `tabular-nums` monospace timers/KPIs.
+- Polish & Settings Release: Added `ai_service.py` two-tier NLP/LLM task drafting, `AppShellSkeleton` for Next.js 16 instant-navigation stability, dark indigo chart hover (`barSize={28}`), Daily Focus Target progress bar, `POST /api/v1/auth/change-password`, `GET /api/v1/time-logs/export` CSV download, expanded `/settings`, and `motion/react` modal/dialog/list animations.

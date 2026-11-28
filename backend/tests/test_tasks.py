@@ -34,7 +34,7 @@ async def test_task_crud_and_status_transitions(client: AsyncClient) -> None:
     task = create_res.json()
     task_id = task["id"]
     assert task["title"] == "Draft architecture doc"
-    assert task["description"] == "Action items:\n• Include DB constraints"
+    assert task["description"] == "• Include DB constraints"
     assert task["raw_input"] == "Draft architecture doc. Include DB constraints."
     assert task["status"] == "pending"
     assert task["total_tracked_seconds"] == 0
@@ -210,18 +210,34 @@ async def test_enhance_task_fallback_and_mocked_ai_success(
     )
     assert short_res.status_code == 422
 
-    # 1. Unset API key -> deterministic heuristic fallback
+    # 1. Unset API key -> intelligent local NLP fallback (domain-specific, no boilerplate)
     fallback_res = await client.post(
         "/api/v1/tasks/enhance",
-        json={"raw_input": "follow up with designer"},
+        json={"raw_input": "fix login bug"},
         headers=headers,
     )
     assert fallback_res.status_code == 200
     fb_data = fallback_res.json()
     assert fb_data["enhanced_by_ai"] is False
-    assert fb_data["title"] == "Follow up with designer"
-    assert "Follow up with designer" in fb_data["description"]
-    assert fb_data["raw_input"] == "follow up with designer"
+    assert fb_data["title"] == "Fix login bug"
+    assert "Reproduce" in fb_data["description"]
+    assert fb_data["raw_input"] == "fix login bug"
+
+    demo_res = await client.post(
+        "/api/v1/tasks/enhance",
+        json={"raw_input": "demo"},
+        headers=headers,
+    )
+    assert demo_res.status_code == 200
+    assert demo_res.json()["title"] == "Prepare and rehearse product demo"
+
+    call_res = await client.post(
+        "/api/v1/tasks/enhance",
+        json={"raw_input": "call rahul about api"},
+        headers=headers,
+    )
+    assert call_res.status_code == 200
+    assert "talking points" in call_res.json()["description"].lower()
 
     # 2. Mocked AI success
     mock_response = httpx.Response(
@@ -253,7 +269,7 @@ async def test_enhance_task_fallback_and_mocked_ai_success(
     with (
         patch.object(get_settings(), "ai_api_key", "fake-test-key"),
         patch(
-            "app.services.enhance_service.httpx.AsyncClient",
+            "app.services.ai_service.httpx.AsyncClient",
             return_value=mock_client,
         ),
     ):
@@ -280,7 +296,7 @@ async def test_enhance_task_fallback_and_mocked_ai_success(
     with (
         patch.object(get_settings(), "ai_api_key", "fake-test-key"),
         patch(
-            "app.services.enhance_service.httpx.AsyncClient",
+            "app.services.ai_service.httpx.AsyncClient",
             return_value=timeout_client,
         ),
     ):

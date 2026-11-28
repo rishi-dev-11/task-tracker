@@ -6,11 +6,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import clear_auth_cookies, get_current_user, set_auth_cookies
 from app.db.session import get_db
 from app.models.user import User
-from app.schemas.auth import LoginRequest, RegisterRequest, UserOut
+from app.schemas.auth import (
+    ChangePasswordRequest,
+    LoginRequest,
+    RegisterRequest,
+    UserOut,
+)
 from app.services.auth_service import (
     EmailAlreadyRegisteredError,
     InvalidCredentialsError,
     authenticate_user,
+    change_user_password,
     register_user,
 )
 
@@ -83,3 +89,24 @@ async def get_me(
 ) -> User:
     """Return the currently authenticated user."""
     return current_user
+
+
+@auth_router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+async def change_password(
+    payload: ChangePasswordRequest,
+    current_user: Annotated[User, Depends(get_current_user)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> None:
+    """Verify current password and update to a new Argon2id-hashed password."""
+    try:
+        await change_user_password(
+            db,
+            user=current_user,
+            current_password=payload.current_password,
+            new_password=payload.new_password,
+        )
+    except InvalidCredentialsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        ) from exc

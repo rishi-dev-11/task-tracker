@@ -4,6 +4,9 @@ export interface UserOut {
   id: string;
   email: string;
   timezone: string;
+  daily_focus_target_minutes: number;
+  auto_complete_on_stop: boolean;
+  idle_reminder_enabled: boolean;
   created_at: string;
   updated_at: string;
 }

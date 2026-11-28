@@ -25,7 +25,12 @@ from app.models.user import User
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
     """Provide an isolated database session that rolls back after each test."""
     settings = get_settings()
-    engine = create_async_engine(settings.database_url, pool_pre_ping=True)
+    db_url = settings.database_url.replace("@localhost:", "@127.0.0.1:")
+    engine = create_async_engine(
+        db_url,
+        pool_pre_ping=True,
+        connect_args={"ssl": False},
+    )
     async with engine.connect() as conn:
         trans = await conn.begin()
         session_factory = async_sessionmaker(

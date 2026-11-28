@@ -136,11 +136,33 @@ async def test_csrf_enforced_on_mutations_and_timezone_update(
 
     valid_update = await client.patch(
         "/api/v1/users/me",
-        json={"timezone": "Europe/London"},
+        json={
+            "timezone": "Europe/London",
+            "daily_focus_target_minutes": 300,
+            "auto_complete_on_stop": True,
+            "idle_reminder_enabled": True,
+        },
         headers={"X-CSRF-Token": csrf_token},
     )
     assert valid_update.status_code == 200
     assert valid_update.json()["timezone"] == "Europe/London"
+    assert valid_update.json()["daily_focus_target_minutes"] == 300
+    assert valid_update.json()["auto_complete_on_stop"] is True
+    assert valid_update.json()["idle_reminder_enabled"] is True
+
+    bad_pw = await client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "WrongPassword!", "new_password": "NewPassword123!"},
+        headers={"X-CSRF-Token": csrf_token},
+    )
+    assert bad_pw.status_code == 400
+
+    good_pw = await client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": "StrongPassword123!", "new_password": "NewPassword123!"},
+        headers={"X-CSRF-Token": csrf_token},
+    )
+    assert good_pw.status_code == 204
 
     logout_no_csrf = await client.post("/api/v1/auth/logout")
     assert logout_no_csrf.status_code == 403
