@@ -27,4 +27,5 @@
 ## Verified Checks
 
 - Backend: `ruff check .` (0 errors), `mypy app tests scripts` (41 files, 0 issues), `pytest -v` (21/21 passed).
-- Frontend: `npm test` (5/5 passed), `npm run lint` (0 errors), `npx tsc --noEmit`, `npm run build` (passed).
+- Frontend: `npm test` (5/5 passed), `npm run typecheck` (0 errors), `npm run lint` (0 errors), `npm run build` (passed).
+- UI Refactor: Installed `@react-bits/SplitText-JS-CSS` via `shadcn`, refactored `globals.css`, `layout.tsx`, `AppShell`, and all routes with semantic light/dark tokens, 1px borders, and `tabular-nums` monospace timers/KPIs.

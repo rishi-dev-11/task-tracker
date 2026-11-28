@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import SplitText from "@/components/SplitText";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -57,20 +58,29 @@ export default function SettingsPage() {
   return (
     <div className="max-w-xl space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-white">
-          Settings
-        </h1>
-        <p className="text-sm text-slate-400">
+        <SplitText
+          text="Settings"
+          tag="h1"
+          className="text-2xl font-semibold tracking-tight text-[var(--foreground)]"
+          splitType="words"
+          delay={30}
+          duration={0.45}
+          textAlign="left"
+          trigger="mount"
+        />
+        <p className="text-sm text-[var(--muted-foreground)]">
           Configure your account and daily summary calendar timezone.
         </p>
       </div>
 
       <Card className="space-y-4">
         <div>
-          <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
+          <span className="text-xs font-medium uppercase tracking-wider text-[var(--muted-foreground)]">
             Account Email
           </span>
-          <p className="mt-1 text-sm font-medium text-white">{user?.email}</p>
+          <p className="mt-1 font-mono text-sm font-medium text-[var(--foreground)]">
+            {user?.email}
+          </p>
         </div>
 
         <form
@@ -79,17 +89,18 @@ export default function SettingsPage() {
             setFeedback(null);
             updateMutation.mutate(timezone);
           }}
-          className="space-y-3 border-t border-slate-800/80 pt-4"
+          className="space-y-3 border-t border-[var(--border)] pt-4"
         >
           <label
             htmlFor="settings-timezone"
-            className="block text-sm font-medium text-slate-200"
+            className="block text-sm font-medium text-[var(--foreground)]"
           >
             IANA Timezone
           </label>
           <Input
             id="settings-timezone"
             list="iana-timezone-list"
+            className="font-mono text-xs"
             value={timezone}
             onChange={(e) => setDraftTimezone(e.target.value)}
           />
@@ -104,8 +115,8 @@ export default function SettingsPage() {
               role="status"
               className={
                 feedback.type === "success"
-                  ? "text-xs text-emerald-300"
-                  : "text-xs text-rose-300"
+                  ? "text-xs text-emerald-600 dark:text-emerald-400"
+                  : "text-xs text-rose-500"
               }
             >
               {feedback.text}

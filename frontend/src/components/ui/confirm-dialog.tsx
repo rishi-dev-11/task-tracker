@@ -40,14 +40,14 @@ export function ConfirmDialog({
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
     >
-      <div className="card-3d w-full max-w-md rounded-2xl p-6">
+      <div className="surface-card w-full max-w-md rounded-xl p-6 shadow-xl">
         <h2
           id="confirm-dialog-title"
-          className="text-lg font-semibold text-white"
+          className="text-lg font-semibold text-[var(--foreground)]"
         >
           {title}
         </h2>
-        <p className="mt-2 text-sm text-slate-300">{description}</p>
+        <p className="mt-2 text-sm text-[var(--muted-foreground)]">{description}</p>
         <div className="mt-6 flex justify-end gap-3">
           <Button variant="outline" onClick={onCancel} disabled={isPending}>
             Cancel

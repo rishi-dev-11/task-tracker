@@ -90,16 +90,16 @@ export default function TaskDetailPage() {
   });
 
   if (taskQuery.isLoading) {
-    return <Card className="h-48 animate-pulse bg-slate-900/50" />;
+    return <Card className="h-48 animate-pulse bg-[var(--muted)]" />;
   }
 
   if (taskQuery.isError || !taskQuery.data) {
     return (
       <Card className="space-y-3">
-        <p className="text-sm text-rose-300">Task not found.</p>
+        <p className="text-sm text-rose-500">Task not found.</p>
         <Link
           href="/tasks"
-          className="inline-flex items-center gap-1.5 text-sm text-indigo-400 hover:underline"
+          className="inline-flex items-center gap-1.5 text-sm text-[var(--primary)] hover:underline"
         >
           <ArrowLeft className="h-4 w-4" />
           Back to tasks
@@ -115,7 +115,7 @@ export default function TaskDetailPage() {
     <div className="space-y-6">
       <Link
         href="/tasks"
-        className="inline-flex items-center gap-1.5 text-sm text-slate-400 hover:text-white"
+        className="inline-flex items-center gap-1.5 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
       >
         <ArrowLeft className="h-4 w-4" />
         Back to tasks
@@ -124,7 +124,7 @@ export default function TaskDetailPage() {
       {errorMsg && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+          className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-300"
         >
           {errorMsg}
         </div>
@@ -134,18 +134,18 @@ export default function TaskDetailPage() {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-semibold text-white">
+              <h1 className="text-2xl font-semibold text-[var(--foreground)]">
                 {task.title}
               </h1>
               <StatusBadge status={task.status} />
             </div>
             {task.description && (
-              <p className="text-sm text-slate-300 whitespace-pre-wrap">
+              <p className="text-sm text-[var(--muted-foreground)] whitespace-pre-wrap">
                 {task.description}
               </p>
             )}
             {task.raw_input && (
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-[var(--muted-foreground)]">
                 Original input: <span className="italic">{task.raw_input}</span>
               </p>
             )}
@@ -158,7 +158,7 @@ export default function TaskDetailPage() {
               onChange={(e) =>
                 statusMutation.mutate(e.target.value as TaskStatus)
               }
-              className="h-9 rounded-xl border border-slate-700 bg-slate-900 px-3 text-xs text-slate-100"
+              className="h-8 rounded-lg border border-[var(--border)] bg-[var(--background)] px-2.5 text-xs text-[var(--foreground)]"
             >
               <option value="pending">Pending</option>
               <option value="in_progress">In Progress</option>
@@ -172,7 +172,7 @@ export default function TaskDetailPage() {
                 onClick={() => stopMutation.mutate()}
                 disabled={stopMutation.isPending}
               >
-                <Square className="h-3.5 w-3.5 fill-current" />
+                <Square className="h-3 w-3 fill-current" />
                 Stop Timer
               </Button>
             ) : (
@@ -182,7 +182,7 @@ export default function TaskDetailPage() {
                 onClick={() => startMutation.mutate()}
                 disabled={startMutation.isPending}
               >
-                <Play className="h-3.5 w-3.5 fill-current" />
+                <Play className="h-3 w-3 fill-current" />
                 Start Timer
               </Button>
             )}
@@ -192,41 +192,43 @@ export default function TaskDetailPage() {
               variant="outline"
               onClick={() => setConfirmDelete(true)}
             >
-              <Trash2 className="h-3.5 w-3.5 text-rose-400" />
+              <Trash2 className="h-3.5 w-3.5 text-rose-500" />
               Delete
             </Button>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 border-t border-slate-800/80 pt-4 text-sm text-slate-300">
-          <Clock className="h-4 w-4 text-indigo-400" />
+        <div className="flex items-center gap-2 border-t border-[var(--border)] pt-4 text-sm text-[var(--muted-foreground)]">
+          <Clock className="h-4 w-4 text-[var(--primary)]" />
           Total tracked:{" "}
-          <span className="font-mono font-semibold text-white">
+          <span className="font-mono font-semibold tabular-nums text-[var(--foreground)]">
             {formatHumanDuration(task.total_tracked_seconds)}
           </span>
         </div>
       </Card>
 
       <Card>
-        <h2 className="text-base font-semibold text-white">Session History</h2>
+        <h2 className="text-sm font-semibold uppercase tracking-wider text-[var(--muted-foreground)]">
+          Session History
+        </h2>
         {logsQuery.data && logsQuery.data.items.length === 0 ? (
-          <p className="mt-3 text-sm text-slate-400">
+          <p className="mt-3 text-sm text-[var(--muted-foreground)]">
             No time sessions recorded for this task yet.
           </p>
         ) : (
-          <ul className="mt-4 space-y-2.5">
+          <ul className="mt-4 space-y-2">
             {logsQuery.data?.items.map((log) => (
               <li
                 key={log.id}
-                className="flex items-center justify-between rounded-xl border border-slate-800/80 bg-slate-900/50 px-3.5 py-2.5 text-sm"
+                className="flex items-center justify-between rounded-lg border border-[var(--border)] bg-[var(--muted)]/50 px-3.5 py-2.5 text-sm"
               >
-                <span className="text-slate-300">
+                <span className="font-mono text-xs tabular-nums text-[var(--muted-foreground)]">
                   {formatTimestampInTz(log.started_at, tz)} →{" "}
                   {log.ended_at
                     ? formatTimestampInTz(log.ended_at, tz)
                     : "Running"}
                 </span>
-                <span className="font-mono text-xs text-emerald-300">
+                <span className="font-mono text-xs font-medium tabular-nums text-emerald-600 dark:text-emerald-400">
                   {log.duration_seconds !== null
                     ? formatHumanDuration(log.duration_seconds)
                     : "Active"}

@@ -80,12 +80,12 @@ class TaskListResponse(BaseModel):
 class TaskEnhanceRequest(BaseModel):
     """Request payload for optional AI natural-language task enhancement."""
 
-    raw_input: str = Field(min_length=1, max_length=2000)
+    raw_input: str = Field(min_length=2, max_length=2000)
 
     @model_validator(mode="after")
     def validate_non_blank(self) -> "TaskEnhanceRequest":
-        if not self.raw_input.strip():
-            raise ValueError("raw_input must not be blank.")
+        if len(self.raw_input.strip()) < 2:
+            raise ValueError("raw_input must be at least 2 characters.")
         return self
 
 
@@ -93,6 +93,6 @@ class TaskEnhanceResponse(BaseModel):
     """Structured task suggestion returned by AI or deterministic fallback."""
 
     title: str
-    description: str | None
+    description: str
     raw_input: str
-    ai_enhanced: bool
+    enhanced_by_ai: bool

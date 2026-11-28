@@ -33,8 +33,8 @@ async def test_task_crud_and_status_transitions(client: AsyncClient) -> None:
     assert create_res.status_code == 201
     task = create_res.json()
     task_id = task["id"]
-    assert task["title"] == "Draft architecture doc."
-    assert task["description"] == "Include DB constraints."
+    assert task["title"] == "Draft architecture doc"
+    assert task["description"] == "Action items:\n• Include DB constraints"
     assert task["raw_input"] == "Draft architecture doc. Include DB constraints."
     assert task["status"] == "pending"
     assert task["total_tracked_seconds"] == 0
@@ -202,18 +202,26 @@ async def test_enhance_task_fallback_and_mocked_ai_success(
     csrf, _ = await _register_and_get_csrf(client, "enhance@example.com")
     headers = {"X-CSRF-Token": csrf}
 
+    # 0. Too short (< 2 chars) -> 422 validation
+    short_res = await client.post(
+        "/api/v1/tasks/enhance",
+        json={"raw_input": "a"},
+        headers=headers,
+    )
+    assert short_res.status_code == 422
+
     # 1. Unset API key -> deterministic heuristic fallback
     fallback_res = await client.post(
         "/api/v1/tasks/enhance",
-        json={"raw_input": "Refactor auth middleware. Ensure CSRF tokens are verified."},
+        json={"raw_input": "follow up with designer"},
         headers=headers,
     )
     assert fallback_res.status_code == 200
     fb_data = fallback_res.json()
-    assert fb_data["ai_enhanced"] is False
-    assert fb_data["title"] == "Refactor auth middleware."
-    assert fb_data["description"] == "Ensure CSRF tokens are verified."
-    assert fb_data["raw_input"] == "Refactor auth middleware. Ensure CSRF tokens are verified."
+    assert fb_data["enhanced_by_ai"] is False
+    assert fb_data["title"] == "Follow up with designer"
+    assert "Follow up with designer" in fb_data["description"]
+    assert fb_data["raw_input"] == "follow up with designer"
 
     # 2. Mocked AI success
     mock_response = httpx.Response(
@@ -256,7 +264,7 @@ async def test_enhance_task_fallback_and_mocked_ai_success(
         )
     assert ai_res.status_code == 200
     ai_data = ai_res.json()
-    assert ai_data["ai_enhanced"] is True
+    assert ai_data["enhanced_by_ai"] is True
     assert ai_data["title"] == "Refactor Auth Middleware"
     assert ai_data["description"] == "Verify double-submit CSRF tokens."
     assert ai_data["raw_input"] == "refactor auth middleware"
@@ -282,5 +290,5 @@ async def test_enhance_task_fallback_and_mocked_ai_success(
             headers=headers,
         )
     assert timeout_res.status_code == 200
-    assert timeout_res.json()["ai_enhanced"] is False
+    assert timeout_res.json()["enhanced_by_ai"] is False
     assert timeout_res.json()["title"] == "Deploy staging build"

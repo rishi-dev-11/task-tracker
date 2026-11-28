@@ -55,7 +55,7 @@ function TaskFormModalBody({
   });
 
   const handleEnhance = async () => {
-    if (!rawInput.trim()) return;
+    if (rawInput.trim().length < 2) return;
     setEnhancing(true);
     setEnhanceNotice(null);
     try {
@@ -68,9 +68,9 @@ function TaskFormModalBody({
         shouldValidate: true,
       });
       setEnhanceNotice(
-        suggestion.ai_enhanced
-          ? "AI suggestion applied. Original input preserved."
-          : "Structured deterministically (AI offline). Original input preserved."
+        suggestion.enhanced_by_ai
+          ? "AI Structured. Original input preserved."
+          : "Smart Formatted. Original input preserved."
       );
     } catch {
       setEnhanceNotice("Could not enhance right now; you can still save directly.");
@@ -118,16 +118,16 @@ function TaskFormModalBody({
       aria-modal="true"
       aria-labelledby="task-modal-title"
     >
-      <div className="card-3d w-full max-w-lg rounded-2xl p-6">
-        <h2 id="task-modal-title" className="text-lg font-semibold text-white">
+      <div className="surface-card w-full max-w-lg rounded-xl p-6 shadow-xl">
+        <h2 id="task-modal-title" className="text-lg font-semibold text-[var(--foreground)]">
           {isEdit ? "Edit Task" : "New Task"}
         </h2>
 
         {!isEdit && (
-          <div className="mt-4 rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+          <div className="mt-4 rounded-lg border border-[var(--border)] bg-[var(--muted)] p-3.5">
             <label
               htmlFor="modal-raw-input"
-              className="mb-1.5 block text-xs font-medium text-slate-300"
+              className="mb-1.5 block text-xs font-medium text-[var(--muted-foreground)]"
             >
               Natural-language note (optional)
             </label>
@@ -144,12 +144,12 @@ function TaskFormModalBody({
                 onClick={handleEnhance}
                 disabled={enhancing || !rawInput.trim()}
               >
-                <Sparkles className="h-4 w-4 text-indigo-400" />
+                <Sparkles className="h-4 w-4 text-[var(--primary)]" />
                 {enhancing ? "..." : "Enhance"}
               </Button>
             </div>
             {enhanceNotice && (
-              <p className="mt-1.5 text-xs text-indigo-300">{enhanceNotice}</p>
+              <p className="mt-1.5 text-xs text-[var(--primary)]">{enhanceNotice}</p>
             )}
           </div>
         )}

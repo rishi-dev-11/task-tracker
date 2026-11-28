@@ -10,8 +10,8 @@ export function Card({
   return (
     <div
       className={cn(
-        "card-3d rounded-2xl p-5",
-        interactive && "card-3d-interactive",
+        "surface-card rounded-xl p-5",
+        interactive && "surface-card-interactive",
         className
       )}
       {...props}
@@ -22,15 +22,15 @@ export function Card({
 const STATUS_STYLES: Record<TaskStatus, { label: string; classes: string }> = {
   pending: {
     label: "Pending",
-    classes: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    classes: "bg-amber-500/10 text-amber-600 dark:text-amber-300 border-amber-500/25",
   },
   in_progress: {
     label: "In Progress",
-    classes: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
+    classes: "bg-indigo-500/10 text-indigo-600 dark:text-indigo-300 border-indigo-500/25",
   },
   completed: {
     label: "Completed",
-    classes: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+    classes: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-300 border-emerald-500/25",
   },
 };
 
@@ -39,7 +39,7 @@ export function StatusBadge({ status }: { status: TaskStatus }) {
   return (
     <span
       className={cn(
-        "inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium",
+        "inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium",
         cfg.classes
       )}
     >

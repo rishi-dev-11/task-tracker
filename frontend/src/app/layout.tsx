@@ -1,22 +1,22 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+const sansUi = Plus_Jakarta_Sans({
+  variable: "--font-sans-ui",
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const monoUi = JetBrains_Mono({
+  variable: "--font-mono-ui",
   subsets: ["latin"],
 });
 
 export const metadata: Metadata = {
-  title: "ChronoTask — Task & Time Tracker",
+  title: "ChronoTask — Operational Task & Time Workspace",
   description:
-    "Focused task management, server-reconciled time tracking, and timezone-aware daily summaries.",
+    "Focused task management, server-reconciled time tracking, and timezone-aware daily productivity summaries.",
 };
 
 export default function RootLayout({
@@ -25,7 +25,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${sansUi.variable} ${monoUi.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <Providers>{children}</Providers>

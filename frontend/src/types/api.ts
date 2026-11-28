@@ -30,9 +30,9 @@ export interface TaskListResponse {
 
 export interface TaskEnhanceResponse {
   title: string;
-  description: string | null;
+  description: string;
   raw_input: string;
-  ai_enhanced: boolean;
+  enhanced_by_ai: boolean;
 }
 
 export interface TimeLogOut {

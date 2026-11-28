@@ -102,7 +102,8 @@ describe("ChronoTask Frontend", () => {
       </AppShell>
     );
 
-    expect(await screen.findByText("Ship Frontend Timer")).toBeInTheDocument();
+    const titleMatches = await screen.findAllByText("Ship Frontend Timer");
+    expect(titleMatches.length).toBeGreaterThanOrEqual(1);
     const clock = screen.getByTestId("active-timer-clock");
     expect(clock.textContent).toMatch(/^00:01:0[4-6]$/);
   });
