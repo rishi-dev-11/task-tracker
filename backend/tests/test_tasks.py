@@ -140,7 +140,7 @@ async def test_task_cross_user_isolation_returns_404(client: AsyncClient) -> Non
     ).status_code == 404
 
 
-async def test_soft_delete_closes_active_timer_and_preserves_history(
+async def test_hard_delete_removes_task_and_time_logs(
     client: AsyncClient,
     db_session: AsyncSession,
 ) -> None:
@@ -178,22 +178,25 @@ async def test_soft_delete_closes_active_timer_and_preserves_history(
     assert item["total_tracked_seconds"] == 1200
     assert item["has_active_timer"] is True
 
-    # Soft delete
+    # Hard delete
     del_res = await client.delete(f"/api/v1/tasks/{task_id}", headers=headers)
     assert del_res.status_code == 204
 
-    # Task no longer visible in list or get
+    # Task and its time logs are permanently removed from API and DB
     assert (await client.get(f"/api/v1/tasks/{task_id}")).status_code == 404
     assert (await client.get("/api/v1/tasks")).json()["total"] == 0
+    assert (await client.get("/api/v1/time-logs")).json()["total"] == 0
+    today_str = now.date().isoformat()
+    summary_res = await client.get("/api/v1/summaries/daily", params={"date": today_str})
+    assert summary_res.status_code == 200
+    assert summary_res.json()["total_tracked_seconds"] == 0
+    assert summary_res.json()["per_task_breakdown"] == []
 
-    # Historical time logs are preserved and active timer is closed
     db_session.expire_all()
     logs_res = await db_session.execute(
         select(TimeLog).where(TimeLog.task_id == task_id)
     )
-    logs = list(logs_res.scalars().all())
-    assert len(logs) == 2
-    assert all(log.ended_at is not None for log in logs)
+    assert list(logs_res.scalars().all()) == []
 
 
 async def test_enhance_task_fallback_and_mocked_ai_success(

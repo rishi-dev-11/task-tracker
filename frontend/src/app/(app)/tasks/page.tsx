@@ -242,7 +242,7 @@ export default function TasksPage() {
       setDeletingTask(null);
       setActionError(null);
       invalidateAll();
-      toast.success("Task archived");
+      toast.success("Task deleted");
     },
     onError: (err) => {
       const msg = err instanceof ApiError ? err.detail : "Unable to delete task.";
@@ -527,18 +527,18 @@ export default function TasksPage() {
 
       {tasksQuery.data && tasks.length > 0 && (
         <div className="space-y-2.5">
-          <AnimatePresence mode="popLayout">
+          <AnimatePresence initial={false}>
             {tasks.map((task) => (
               <motion.div
                 key={task.id}
-                layout
-                initial={{ opacity: 0, y: 8 }}
+                initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.97 }}
-                transition={{ duration: 0.18 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                 className={cn(
-                  "obsidian-card obsidian-card-interactive rounded-xl p-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between",
-                  task.has_active_timer && "border-emerald-500/40"
+                  "obsidian-card rounded-xl p-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between transition-colors duration-150 hover:bg-white/[0.02]",
+                  task.has_active_timer &&
+                    "bg-indigo-500/[0.05] border-indigo-500/35 hover:bg-indigo-500/[0.07]"
                 )}
               >
                 <div className="min-w-0 space-y-1.5">
@@ -648,8 +648,8 @@ export default function TasksPage() {
         title="Delete task?"
         description={
           deletingTask?.has_active_timer
-            ? `"${deletingTask.title}" has an active timer. Deleting it will stop the timer and archive the task while preserving historical time logs.`
-            : `Archive "${deletingTask?.title ?? ""}"? Historical time logs will remain preserved in your reports.`
+            ? `"${deletingTask.title}" has an active timer. Deleting it will permanently remove the task and its recorded time logs.`
+            : `Permanently delete "${deletingTask?.title ?? ""}" and all of its recorded time logs? This cannot be undone.`
         }
         confirmLabel="Delete task"
         isPending={deleteMutation.isPending}

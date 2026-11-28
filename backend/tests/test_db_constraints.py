@@ -113,16 +113,16 @@ async def test_check_constraint_ended_after_started(db_session: AsyncSession) ->
         await db_session.flush()
 
 
-async def test_time_log_no_cascade_delete_on_task(db_session: AsyncSession) -> None:
+async def test_time_log_cascade_delete_on_task(db_session: AsyncSession) -> None:
     user = User(
-        email=f"restrict-{uuid4()}@example.com",
+        email=f"cascade-{uuid4()}@example.com",
         password_hash=hash_password("StrongPass123!"),
         timezone="UTC",
     )
     db_session.add(user)
     await db_session.flush()
 
-    task = Task(user_id=user.id, title="Preserved Task", status=TaskStatus.COMPLETED)
+    task = Task(user_id=user.id, title="Cascade Task", status=TaskStatus.COMPLETED)
     db_session.add(task)
     await db_session.flush()
 
@@ -136,8 +136,16 @@ async def test_time_log_no_cascade_delete_on_task(db_session: AsyncSession) -> N
     db_session.add(log)
     await db_session.flush()
 
-    with pytest.raises(IntegrityError):
-        await db_session.execute(text("DELETE FROM tasks WHERE id = :id"), {"id": task.id})
+    await db_session.execute(text("DELETE FROM tasks WHERE id = :id"), {"id": task.id})
+    remaining = int(
+        (
+            await db_session.execute(
+                text("SELECT count(*) FROM time_logs WHERE task_id = :id"),
+                {"id": task.id},
+            )
+        ).scalar_one()
+    )
+    assert remaining == 0
 
 
 def test_security_helpers() -> None:

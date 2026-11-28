@@ -1,9 +1,8 @@
 import enum
-from datetime import datetime
 from typing import TYPE_CHECKING
 from uuid import UUID
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Index, String, Text, text
+from sqlalchemy import Enum, ForeignKey, Index, String, Text
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -23,7 +22,7 @@ class TaskStatus(enum.StrEnum):
 
 
 class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
-    """User-owned task with soft-delete support."""
+    """User-owned task."""
 
     __tablename__ = "tasks"
     __table_args__ = (
@@ -31,7 +30,6 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             "ix_tasks_user_active_status",
             "user_id",
             "status",
-            postgresql_where=text("deleted_at IS NULL"),
         ),
     )
 
@@ -53,10 +51,9 @@ class Task(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
         server_default=TaskStatus.PENDING.value,
     )
-    deleted_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
-        nullable=True,
-    )
 
     user: Mapped["User"] = relationship(back_populates="tasks")
-    time_logs: Mapped[list["TimeLog"]] = relationship(back_populates="task")
+    time_logs: Mapped[list["TimeLog"]] = relationship(
+        back_populates="task",
+        cascade="all, delete-orphan",
+    )

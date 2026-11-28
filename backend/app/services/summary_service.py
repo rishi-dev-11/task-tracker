@@ -40,10 +40,10 @@ class SummaryService:
             tzinfo=tz,
         ).astimezone(UTC)
 
-        # Task counts across all non-deleted tasks owned by user_id
+        # Task counts across all tasks owned by user_id
         counts_stmt = (
             select(Task.status, func.count(Task.id))
-            .where(Task.user_id == user_id, Task.deleted_at.is_(None))
+            .where(Task.user_id == user_id)
             .group_by(Task.status)
         )
         counts_rows = (await self._db.execute(counts_stmt)).all()
@@ -87,7 +87,7 @@ class SummaryService:
             overlap_seconds = int((clamped_end - clamped_start).total_seconds())
             total_tracked_seconds += overlap_seconds
 
-            task_deleted = task.deleted_at is not None
+            task_deleted = False
             existing = per_task_map.get(task.id)
             if existing is None:
                 per_task_map[task.id] = PerTaskBreakdownItem(

@@ -39,7 +39,7 @@ class TimeLog(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     task_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
-        ForeignKey("tasks.id", ondelete="RESTRICT"),
+        ForeignKey("tasks.id", ondelete="CASCADE"),
         nullable=False,
         index=True,
     )

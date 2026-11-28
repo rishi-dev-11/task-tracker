@@ -99,23 +99,23 @@ async def test_timer_start_stop_idempotency_conflict_and_history(
     task2_detail = await client.get(f"/api/v1/tasks/{task2_id}")
     assert task2_detail.json()["status"] == "completed"
 
-    # Soft-delete task1 and verify /api/v1/time-logs still shows task1 with task_deleted=True
+    # Hard-delete task1 and verify /api/v1/time-logs only shows task2
     del_res = await client.delete(f"/api/v1/tasks/{task1_id}", headers=headers)
     assert del_res.status_code == 204
 
     logs_res = await client.get("/api/v1/time-logs")
     assert logs_res.status_code == 200
-    assert logs_res.json()["total"] == 2
+    assert logs_res.json()["total"] == 1
     by_task = {item["task_id"]: item for item in logs_res.json()["items"]}
-    assert by_task[str(task1_id)]["task_deleted"] is True
-    assert by_task[str(task1_id)]["task_title"] == "Task One"
+    assert str(task1_id) not in by_task
     assert by_task[str(task2_id)]["task_deleted"] is False
 
     export_res = await client.get("/api/v1/time-logs/export")
     assert export_res.status_code == 200
     assert "text/csv" in export_res.headers["content-type"]
     assert "task_title,task_deleted,started_at,ended_at,duration_seconds" in export_res.text
-    assert "Task One" in export_res.text
+    assert "Task One" not in export_res.text
+    assert "Task Two" in export_res.text
 
 
 async def test_cross_user_timer_isolation(client: AsyncClient) -> None:

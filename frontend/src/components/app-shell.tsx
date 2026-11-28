@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import { Clock, LogOut, Menu, Square, X } from "lucide-react";
+import { LiveElapsedClock } from "@/components/live-elapsed-clock";
 import {
   BrandClockIcon,
   DashboardGridIcon,
@@ -15,7 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { useCurrentUser, useLogout } from "@/hooks/use-auth";
 import { useActiveTimer } from "@/hooks/use-active-timer";
-import { cn, formatDuration } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: DashboardGridIcon },
@@ -65,7 +66,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [logoHovered, setLogoHovered] = useState(false);
   const { data: user, isLoading, isError } = useCurrentUser();
   const logout = useLogout();
-  const { activeTimer, elapsedSeconds, stopActiveTimer, isStopping } =
+  const { activeTimer, serverOffsetMs, stopActiveTimer, isStopping } =
     useActiveTimer(Boolean(user));
 
   useEffect(() => {
@@ -79,19 +80,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const sidebarContent = (
-    <div className="flex h-full min-h-0 flex-col justify-between gap-4 p-4">
-      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto">
+    <div className="flex h-full min-h-0 flex-col gap-3 p-3.5">
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-0.5">
         <Link
           href="/dashboard"
           onClick={() => setDrawerOpen(false)}
           onMouseEnter={() => setLogoHovered(true)}
           onMouseLeave={() => setLogoHovered(false)}
-          className="flex items-center gap-2.5 px-2 py-1 text-sm font-semibold tracking-[-0.02em] text-white"
+          className="flex items-center gap-2.5 rounded-lg px-2 py-1 text-sm font-semibold tracking-[-0.02em] text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40"
         >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#6366F1] text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2)]">
             <BrandClockIcon hovered={logoHovered} className="h-4 w-4" />
           </span>
-          <span>ChronoTask</span>
+          <span className="whitespace-nowrap">ChronoTask</span>
         </Link>
 
         <nav aria-label="Main navigation" className="space-y-1">
@@ -107,7 +108,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onMouseEnter={() => setHoveredNav(href)}
                 onMouseLeave={() => setHoveredNav(null)}
                 className={cn(
-                  "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150",
+                  "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40",
                   active
                     ? "text-white"
                     : "text-slate-400 hover:text-slate-200 hover:bg-white/[0.03]"
@@ -116,7 +117,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 {active && (
                   <motion.span
                     layoutId="sidebar-active-pill"
-                    transition={{ type: "spring", stiffness: 380, damping: 30 }}
+                    transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                     className="absolute inset-0 rounded-lg bg-white/[0.07] border border-white/[0.08]"
                   />
                 )}
@@ -127,7 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     active && "text-indigo-400"
                   )}
                 />
-                <span className="relative z-10">{label}</span>
+                <span className="relative z-10 whitespace-nowrap">{label}</span>
               </Link>
             );
           })}
@@ -135,8 +136,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Bottom User Profile Card */}
-      <div className="shrink-0 rounded-xl border border-white/[0.08] bg-[#111318] p-3.5 space-y-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
-        <div className="min-w-0 space-y-1.5">
+      <div className="mt-auto shrink-0 rounded-xl border border-white/[0.08] bg-[#111318] p-3 space-y-2 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
+        <div className="min-w-0 space-y-1">
           <p
             className="truncate text-xs font-medium text-slate-200"
             title={user.email}
@@ -150,12 +151,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <Button
           variant="outline"
           size="sm"
-          className="w-full justify-start"
+          className="w-full justify-start whitespace-nowrap focus-visible:ring-2 focus-visible:ring-indigo-500/40"
           onClick={() => logout.mutate()}
           disabled={logout.isPending}
           aria-label="Log out"
         >
-          <LogOut className="h-3.5 w-3.5" />
+          <LogOut className="h-3.5 w-3.5 shrink-0" />
           Logout
         </Button>
       </div>
@@ -166,7 +167,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     <MotionConfig reducedMotion="user">
       <div className="min-h-screen bg-[#090A0D]">
         {/* 240px Fixed Left Sidebar (Desktop) */}
-        <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:block lg:w-[240px] border-r border-white/[0.08] bg-[#0D0F13]/95 backdrop-blur-md">
+        <aside className="hidden lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:h-dvh lg:w-[240px] lg:flex-col border-r border-white/[0.08] bg-[#0D0F13]/95 backdrop-blur-md">
           {sidebarContent}
         </aside>
 
@@ -191,37 +192,49 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Button>
         </header>
 
-        {drawerOpen && (
-          <div className="fixed inset-0 z-50 flex lg:hidden">
-            <div
-              className="fixed inset-0 bg-black/70 backdrop-blur-sm"
-              onClick={() => setDrawerOpen(false)}
-            />
-            <div className="relative z-10 w-[240px] border-r border-white/[0.08] bg-[#0D0F13]">
-              <button
-                type="button"
-                aria-label="Close navigation menu"
+        <AnimatePresence>
+          {drawerOpen && (
+            <div className="fixed inset-0 z-50 flex lg:hidden">
+              <motion.div
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.15 }}
+                className="fixed inset-0 bg-black/70 backdrop-blur-sm"
                 onClick={() => setDrawerOpen(false)}
-                className="absolute right-3 top-3.5 rounded-lg p-1 text-slate-400 hover:text-white cursor-pointer"
+              />
+              <motion.div
+                initial={{ x: -240 }}
+                animate={{ x: 0 }}
+                exit={{ x: -240 }}
+                transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                className="relative z-10 w-[240px] border-r border-white/[0.08] bg-[#0D0F13]"
               >
-                <X className="h-4 w-4" />
-              </button>
-              {sidebarContent}
+                <button
+                  type="button"
+                  aria-label="Close navigation menu"
+                  onClick={() => setDrawerOpen(false)}
+                  className="absolute right-3 top-3.5 rounded-lg p-1 text-slate-400 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 cursor-pointer"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+                {sidebarContent}
+              </motion.div>
             </div>
-          </div>
-        )}
+          )}
+        </AnimatePresence>
 
         {/* Main Workspace Container */}
         <div className="lg:pl-[240px] flex min-h-screen flex-col">
-          {/* Persistent Active Timer Bar with Spring Slide */}
+          {/* Persistent Active Timer Bar */}
           <AnimatePresence>
             {activeTimer && (
               <motion.div
                 key="active-timer-bar"
-                initial={{ opacity: 0, y: -14 }}
+                initial={{ opacity: 0, y: -8 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -14 }}
-                transition={{ type: "spring", stiffness: 360, damping: 30 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
                 role="status"
                 aria-live="polite"
                 className="sticky top-0 z-20 border-b border-emerald-500/25 bg-[#111318]/95 backdrop-blur-md"
@@ -229,7 +242,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-6 py-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-400 animate-beacon" />
-                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-400">
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-emerald-400 whitespace-nowrap shrink-0">
                       Live
                     </span>
                     <Link
@@ -240,17 +253,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     </Link>
                   </div>
                   <div className="flex items-center gap-3 shrink-0">
-                    <span
+                    <LiveElapsedClock
+                      startedAt={activeTimer.started_at}
+                      serverOffsetMs={serverOffsetMs}
                       data-testid="active-timer-clock"
-                      className="font-mono text-sm font-semibold tabular-nums text-emerald-300"
-                    >
-                      {formatDuration(elapsedSeconds)}
-                    </span>
+                      className="font-mono text-sm font-semibold tabular-nums text-emerald-300 whitespace-nowrap"
+                    />
                     <Button
                       size="sm"
                       variant="destructive"
+                      className="whitespace-nowrap shrink-0 focus-visible:ring-2 focus-visible:ring-indigo-500/40"
                       onClick={() => stopActiveTimer()}
                       disabled={isStopping}
+                      aria-label="Stop active timer"
                     >
                       <Square className="h-3 w-3 fill-current" />
                       Stop

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ApiError, apiFetch } from "@/lib/api-client";
@@ -21,41 +21,26 @@ export function computeElapsedSeconds(
 
 export function useActiveTimer(enabled = true) {
   const queryClient = useQueryClient();
-  const [nowMs, setNowMs] = useState<number>(0);
-  const [serverOffsetMs, setServerOffsetMs] = useState<number>(0);
 
   const query = useQuery({
     queryKey: ACTIVE_TIMER_QUERY_KEY,
-    queryFn: async () => {
-      const data = await apiFetch<ActiveTimerOut | null>("/time-logs/active");
-      if (data) {
-        const offset = Date.parse(data.server_now) - Date.now();
-        setServerOffsetMs(Number.isNaN(offset) ? 0 : offset);
-        setNowMs(Date.now());
-      } else {
-        setServerOffsetMs(0);
-      }
-      return data;
-    },
+    queryFn: () => apiFetch<ActiveTimerOut | null>("/time-logs/active"),
     enabled,
     refetchOnWindowFocus: true,
     refetchOnMount: "always",
   });
 
-  useEffect(() => {
-    if (!query.data) return;
-    const interval = window.setInterval(() => {
-      setNowMs(Date.now());
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [query.data]);
+  const serverNow = query.data?.server_now;
+  const serverOffsetMs = useMemo(() => {
+    if (!serverNow || !query.dataUpdatedAt) return 0;
+    const serverMs = Date.parse(serverNow);
+    return Number.isNaN(serverMs) ? 0 : serverMs - query.dataUpdatedAt;
+  }, [serverNow, query.dataUpdatedAt]);
 
   const invalidateAll = () => {
     queryClient.invalidateQueries({ queryKey: ["tasks"] });
-    queryClient.invalidateQueries({ queryKey: ["active-timer"] });
+    queryClient.invalidateQueries({ queryKey: ACTIVE_TIMER_QUERY_KEY });
     queryClient.invalidateQueries({ queryKey: ["time-logs"] });
-    queryClient.invalidateQueries({ queryKey: ["daily-summary"] });
-    queryClient.invalidateQueries({ queryKey: ["weekly-summary"] });
     queryClient.invalidateQueries({ queryKey: ["summaries"] });
   };
 
@@ -97,14 +82,9 @@ export function useActiveTimer(enabled = true) {
     },
   });
 
-  const elapsedSeconds = query.data
-    ? computeElapsedSeconds(query.data.started_at, serverOffsetMs, nowMs)
-    : 0;
-
   return {
     activeTimer: query.data ?? null,
     isLoading: query.isLoading,
-    elapsedSeconds,
     serverOffsetMs,
     stopActiveTimer: stopMutation.mutateAsync,
     isStopping: stopMutation.isPending,

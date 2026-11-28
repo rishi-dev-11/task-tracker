@@ -1,4 +1,3 @@
-from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy import Boolean, Integer, Select, case, cast, func, or_, select
@@ -11,7 +10,7 @@ from app.services.enhance_service import heuristic_normalize_task
 
 
 class TaskNotFoundError(Exception):
-    """Raised when a task does not exist, is soft-deleted, or belongs to another user."""
+    """Raised when a task does not exist or belongs to another user."""
 
 
 def _escape_like(term: str) -> str:
@@ -19,16 +18,13 @@ def _escape_like(term: str) -> str:
 
 
 class TaskService:
-    """User-scoped business logic for task CRUD and soft deletion."""
+    """User-scoped business logic for task CRUD."""
 
     def __init__(self, db: AsyncSession) -> None:
         self._db = db
 
     def _base_active_query(self, user_id: UUID) -> Select[Task]:
-        return select(Task).where(
-            Task.user_id == user_id,
-            Task.deleted_at.is_(None),
-        )
+        return select(Task).where(Task.user_id == user_id)
 
     async def _build_task_out(self, user_id: UUID, task: Task) -> TaskOut:
         stats_stmt = select(
@@ -128,7 +124,7 @@ class TaskService:
         offset: int = 0,
     ) -> tuple[list[TaskOut], int]:
         """List non-deleted tasks for user_id with filtering, sorting, and tracking stats."""
-        filters = [Task.user_id == user_id, Task.deleted_at.is_(None)]
+        filters = [Task.user_id == user_id]
         if status is not None:
             filters.append(Task.status == status)
         if search is not None and search.strip():
@@ -263,7 +259,7 @@ class TaskService:
         return await self._build_task_out(user_id, task)
 
     async def delete_task(self, user_id: UUID, task_id: UUID) -> None:
-        """Soft-delete a task and stop any active timer on it atomically."""
+        """Permanently delete a task and cascade-delete its time logs atomically."""
         result = await self._db.execute(
             self._base_active_query(user_id).where(Task.id == task_id)
         )
@@ -271,20 +267,5 @@ class TaskService:
         if task is None:
             raise TaskNotFoundError("Task not found.")
 
-        now = datetime.now(UTC)
-        active_log_res = await self._db.execute(
-            select(TimeLog).where(
-                TimeLog.task_id == task.id,
-                TimeLog.user_id == user_id,
-                TimeLog.ended_at.is_(None),
-            )
-        )
-        active_log = active_log_res.scalar_one_or_none()
-        if active_log is not None:
-            active_log.ended_at = max(
-                now,
-                active_log.started_at + timedelta(microseconds=1),
-            )
-
-        task.deleted_at = now
+        await self._db.delete(task)
         await self._db.commit()

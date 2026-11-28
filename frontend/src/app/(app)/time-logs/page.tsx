@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AnimatePresence, motion } from "motion/react";
 import { Search } from "lucide-react";
 import FadeContent from "@/components/react-bits/FadeContent";
 import { Button } from "@/components/ui/button";
@@ -196,9 +195,9 @@ export default function TimeLogsPage() {
             )}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
             {/* Search by task title */}
-            <div className="relative lg:col-span-2">
+            <div className="relative sm:col-span-2 lg:col-span-4">
               <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
               <Input
                 aria-label="Search time logs by task title"
@@ -208,7 +207,7 @@ export default function TimeLogsPage() {
                   setSearch(e.target.value);
                   setOffset(0);
                 }}
-                className="pl-9"
+                className="w-full pl-9"
               />
             </div>
 
@@ -220,7 +219,7 @@ export default function TimeLogsPage() {
                 setSelectedTaskId(e.target.value);
                 setOffset(0);
               }}
-              className="h-9 rounded-lg border border-white/10 bg-[#0D0F13] px-3 text-xs font-medium text-slate-200 focus:border-indigo-500/60 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+              className="h-9 w-full min-w-0 rounded-lg border border-white/10 bg-[#0D0F13] px-3 text-xs font-medium text-slate-200 focus-visible:border-indigo-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 cursor-pointer lg:col-span-3"
             >
               <option value="">All Tasks</option>
               {(tasksQuery.data?.items ?? []).map((task) => (
@@ -238,7 +237,7 @@ export default function TimeLogsPage() {
                 setSortOption(e.target.value as LogSortOption);
                 setOffset(0);
               }}
-              className="h-9 rounded-lg border border-white/10 bg-[#0D0F13] px-3 text-xs font-medium text-slate-200 focus:border-indigo-500/60 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+              className="h-9 w-full min-w-0 rounded-lg border border-white/10 bg-[#0D0F13] px-3 text-xs font-medium text-slate-200 focus-visible:border-indigo-500/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500/40 cursor-pointer lg:col-span-2"
             >
               {(Object.keys(SORT_MAP) as LogSortOption[]).map((key) => (
                 <option key={key} value={key}>
@@ -248,12 +247,12 @@ export default function TimeLogsPage() {
             </select>
 
             {/* Custom Date Range */}
-            <div className="flex items-center gap-2">
+            <div className="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-3">
               <Input
                 id="from-date"
                 aria-label="From date"
                 type="date"
-                className="font-mono text-xs"
+                className="w-full min-w-0 font-mono text-xs"
                 value={fromDate}
                 onChange={(e) => {
                   setPreset("all");
@@ -265,7 +264,7 @@ export default function TimeLogsPage() {
                 id="to-date"
                 aria-label="To date"
                 type="date"
-                className="font-mono text-xs"
+                className="w-full min-w-0 font-mono text-xs"
                 value={toDate}
                 onChange={(e) => {
                   setPreset("all");
@@ -302,41 +301,29 @@ export default function TimeLogsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.06]">
-                <AnimatePresence initial={false}>
-                  {data?.items.map((log) => (
-                    <motion.tr
-                      key={log.id}
-                      layout
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
-                      exit={{ opacity: 0 }}
-                      transition={{ duration: 0.15 }}
-                      className="odd:bg-transparent even:bg-white/[0.015] hover:bg-white/[0.04] transition-colors"
-                    >
-                      <td className="px-5 py-3.5 font-medium text-slate-100">
-                        {log.task_title}
-                        {log.task_deleted && (
-                          <span className="ml-2 rounded-md border border-white/10 px-1.5 py-0.5 text-[11px] text-slate-400">
-                            Archived
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-5 py-3.5 font-mono text-xs tabular-nums text-slate-400">
-                        {formatTimestampInTz(log.started_at, tz)}
-                      </td>
-                      <td className="px-5 py-3.5 font-mono text-xs tabular-nums text-slate-400">
-                        {log.ended_at
-                          ? formatTimestampInTz(log.ended_at, tz)
-                          : "Running"}
-                      </td>
-                      <td className="px-5 py-3.5 text-right font-mono text-xs font-medium tabular-nums text-emerald-400">
-                        {log.duration_seconds !== null
-                          ? formatHumanDuration(log.duration_seconds)
-                          : "Active"}
-                      </td>
-                    </motion.tr>
-                  ))}
-                </AnimatePresence>
+                {data?.items.map((log) => (
+                  <tr
+                    key={log.id}
+                    className="odd:bg-transparent even:bg-white/[0.015] hover:bg-white/[0.02] transition-colors duration-150"
+                  >
+                    <td className="px-5 py-3.5 font-medium text-slate-100">
+                      {log.task_title}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs tabular-nums text-slate-400 whitespace-nowrap">
+                      {formatTimestampInTz(log.started_at, tz)}
+                    </td>
+                    <td className="px-5 py-3.5 font-mono text-xs tabular-nums text-slate-400 whitespace-nowrap">
+                      {log.ended_at
+                        ? formatTimestampInTz(log.ended_at, tz)
+                        : "Running"}
+                    </td>
+                    <td className="px-5 py-3.5 text-right font-mono text-xs font-medium tabular-nums text-emerald-400 whitespace-nowrap">
+                      {log.duration_seconds !== null
+                        ? formatHumanDuration(log.duration_seconds)
+                        : "Active"}
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           )}

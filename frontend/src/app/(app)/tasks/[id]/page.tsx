@@ -266,7 +266,7 @@ export default function TaskDetailPage() {
       <ConfirmDialog
         open={confirmDelete}
         title="Delete task?"
-        description="This will archive the task and stop any active timer while preserving historical time logs."
+        description="This will permanently delete the task and all of its recorded time logs."
         confirmLabel="Delete task"
         isPending={deleteMutation.isPending}
         onConfirm={() => deleteMutation.mutate()}

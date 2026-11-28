@@ -33,7 +33,7 @@ def _to_time_log_out(log: TimeLog, task: Task) -> TimeLogOut:
         user_id=log.user_id,
         task_id=log.task_id,
         task_title=task.title,
-        task_deleted=task.deleted_at is not None,
+        task_deleted=False,
         started_at=log.started_at,
         ended_at=log.ended_at,
         duration_seconds=_compute_duration_seconds(log.started_at, log.ended_at),
@@ -65,7 +65,6 @@ class TimeLogService:
             select(Task).where(
                 Task.id == task_id,
                 Task.user_id == user_id,
-                Task.deleted_at.is_(None),
             )
         )
         task = task_res.scalar_one_or_none()
@@ -120,7 +119,6 @@ class TimeLogService:
             select(Task).where(
                 Task.id == task_id,
                 Task.user_id == user_id,
-                Task.deleted_at.is_(None),
             )
         )
         task = task_res.scalar_one_or_none()
@@ -203,7 +201,7 @@ class TimeLogService:
             user_id=log.user_id,
             task_id=log.task_id,
             task_title=task.title,
-            task_deleted=task.deleted_at is not None,
+            task_deleted=False,
             started_at=log.started_at,
             server_now=datetime.now(UTC),
         )
