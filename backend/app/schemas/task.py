@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.task import TaskStatus
 
-TaskSortBy = Literal["created_at", "updated_at", "status"]
+TaskSortBy = Literal["created_at", "updated_at", "status", "title", "total_tracked_seconds"]
 SortOrder = Literal["asc", "desc"]
 
 

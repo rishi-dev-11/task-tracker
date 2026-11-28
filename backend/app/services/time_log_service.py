@@ -2,14 +2,15 @@ from datetime import UTC, date, datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import func, select
+from sqlalchemy import Integer, case, cast, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.task import Task, TaskStatus
 from app.models.time_log import TimeLog
 from app.models.user import User
-from app.schemas.time_log import ActiveTimerOut, TimeLogOut
-from app.services.task_service import TaskNotFoundError
+from app.schemas.task import SortOrder
+from app.schemas.time_log import ActiveTimerOut, TimeLogOut, TimeLogSortBy
+from app.services.task_service import TaskNotFoundError, _escape_like
 
 
 class ActiveTimerConflictError(Exception):
@@ -215,9 +216,12 @@ class TimeLogService:
         task_id: UUID | None = None,
         from_date: date | None = None,
         to_date: date | None = None,
+        search: str | None = None,
+        sort_by: TimeLogSortBy = "started_at",
+        order: SortOrder = "desc",
         limit: int = 50,
         offset: int = 0,
-    ) -> tuple[list[TimeLogOut], int]:
+    ) -> tuple[list[TimeLogOut], int, int]:
         """List paginated time logs for user_id, joining task metadata."""
         filters = [TimeLog.user_id == user_id]
         if task_id is not None:
@@ -235,17 +239,63 @@ class TimeLogService:
             ).astimezone(UTC)
             filters.append(TimeLog.started_at < end_utc)
 
-        total_stmt = select(func.count(TimeLog.id)).where(*filters)
-        total = int((await self._db.execute(total_stmt)).scalar_one())
+        if search and search.strip():
+            pattern = f"%{_escape_like(search.strip())}%"
+            filters.append(Task.title.ilike(pattern, escape="\\"))
+
+        duration_expr = case(
+            (
+                TimeLog.ended_at.is_not(None),
+                cast(
+                    func.floor(
+                        func.extract("epoch", TimeLog.ended_at - TimeLog.started_at)
+                    ),
+                    Integer,
+                ),
+            ),
+            else_=0,
+        )
+
+        agg_stmt = (
+            select(
+                func.count(TimeLog.id).label("total"),
+                func.coalesce(func.sum(duration_expr), 0).label("total_duration"),
+            )
+            .select_from(TimeLog)
+            .join(Task, TimeLog.task_id == Task.id)
+            .where(*filters)
+        )
+        agg_row = (await self._db.execute(agg_stmt)).one()
+        total = int(agg_row.total)
+        total_duration_seconds = int(agg_row.total_duration)
+
+        if sort_by == "duration":
+            sort_expr = case(
+                (
+                    TimeLog.ended_at.is_not(None),
+                    cast(
+                        func.floor(
+                            func.extract("epoch", TimeLog.ended_at - TimeLog.started_at)
+                        ),
+                        Integer,
+                    ),
+                ),
+                else_=-1,
+            )
+            order_expr = sort_expr.asc() if order == "asc" else sort_expr.desc()
+        else:
+            order_expr = (
+                TimeLog.started_at.asc() if order == "asc" else TimeLog.started_at.desc()
+            )
 
         stmt = (
             select(TimeLog, Task)
             .join(Task, TimeLog.task_id == Task.id)
             .where(*filters)
-            .order_by(TimeLog.started_at.desc(), TimeLog.id.asc())
+            .order_by(order_expr, TimeLog.id.asc())
             .limit(limit)
             .offset(offset)
         )
         rows = (await self._db.execute(stmt)).all()
         items = [_to_time_log_out(row.TimeLog, row.Task) for row in rows]
-        return items, total
+        return items, total, total_duration_seconds

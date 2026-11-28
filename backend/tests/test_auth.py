@@ -175,3 +175,65 @@ async def test_csrf_enforced_on_mutations_and_timezone_update(
 
     after_logout = await client.get("/api/v1/auth/me")
     assert after_logout.status_code == 401
+
+
+async def test_forgot_and_reset_password_flow(client: AsyncClient) -> None:
+    email = "reset-flow@example.com"
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "InitialPassword123!", "timezone": "UTC"},
+    )
+    assert reg.status_code == 201
+    csrf = reg.cookies["csrf_token"]
+    await client.post("/api/v1/auth/logout", headers={"X-CSRF-Token": csrf})
+
+    # Request reset for unknown email returns generic 200 without dev_reset_code
+    unknown_res = await client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": "nobody@example.com"},
+    )
+    assert unknown_res.status_code == 200
+    assert unknown_res.json()["dev_reset_code"] is None
+
+    # Request reset for existing user (SMTP unconfigured -> returns dev_reset_code)
+    forgot_res = await client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": email},
+    )
+    assert forgot_res.status_code == 200
+    code = forgot_res.json()["dev_reset_code"]
+    assert isinstance(code, str) and len(code) == 6
+
+    # Wrong code fails
+    bad_reset = await client.post(
+        "/api/v1/auth/reset-password",
+        json={"email": email, "token": "000000", "new_password": "UpdatedPassword123!"},
+    )
+    assert bad_reset.status_code == 400
+
+    # Valid code succeeds and consumes token
+    good_reset = await client.post(
+        "/api/v1/auth/reset-password",
+        json={"email": email, "token": code, "new_password": "UpdatedPassword123!"},
+    )
+    assert good_reset.status_code == 200
+
+    # Reusing the same code fails
+    reuse_res = await client.post(
+        "/api/v1/auth/reset-password",
+        json={"email": email, "token": code, "new_password": "AnotherPassword123!"},
+    )
+    assert reuse_res.status_code == 400
+
+    # Old password fails, new password succeeds
+    old_login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "InitialPassword123!"},
+    )
+    assert old_login.status_code == 401
+
+    new_login = await client.post(
+        "/api/v1/auth/login",
+        json={"email": email, "password": "UpdatedPassword123!"},
+    )
+    assert new_login.status_code == 200

@@ -64,6 +64,7 @@ export interface ActiveTimerOut {
 export interface TimeLogListResponse {
   items: TimeLogOut[];
   total: number;
+  total_duration_seconds: number;
   limit: number;
   offset: number;
 }

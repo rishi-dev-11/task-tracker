@@ -11,10 +11,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models.user import User
+from app.schemas.task import SortOrder
 from app.schemas.time_log import (
     ActiveTimerOut,
     TimeLogListResponse,
     TimeLogOut,
+    TimeLogSortBy,
     TimerStopRequest,
 )
 from app.services.time_log_service import NoActiveTimerError, TimeLogService
@@ -59,6 +61,9 @@ async def list_time_logs(
     task_id: UUID | None = None,
     from_date: date | None = None,
     to_date: date | None = None,
+    search: Annotated[str | None, Query(max_length=100)] = None,
+    sort_by: TimeLogSortBy = "started_at",
+    order: SortOrder = "desc",
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
     offset: Annotated[int, Query(ge=0)] = 0,
 ) -> TimeLogListResponse:
@@ -70,16 +75,25 @@ async def list_time_logs(
         )
 
     service = TimeLogService(db)
-    items, total = await service.list_time_logs(
+    items, total, total_duration_seconds = await service.list_time_logs(
         current_user.id,
         user_timezone=current_user.timezone,
         task_id=task_id,
         from_date=from_date,
         to_date=to_date,
+        search=search,
+        sort_by=sort_by,
+        order=order,
         limit=limit,
         offset=offset,
     )
-    return TimeLogListResponse(items=items, total=total, limit=limit, offset=offset)
+    return TimeLogListResponse(
+        items=items,
+        total=total,
+        total_duration_seconds=total_duration_seconds,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @time_logs_router.get("/export")
@@ -97,7 +111,7 @@ async def export_time_logs_csv(
         )
 
     service = TimeLogService(db)
-    items, _ = await service.list_time_logs(
+    items, _, _ = await service.list_time_logs(
         current_user.id,
         user_timezone=current_user.timezone,
         from_date=from_date,

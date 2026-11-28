@@ -19,6 +19,8 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             {
                 f"{api_prefix}/auth/login",
                 f"{api_prefix}/auth/register",
+                f"{api_prefix}/auth/forgot-password",
+                f"{api_prefix}/auth/reset-password",
             }
         )
 

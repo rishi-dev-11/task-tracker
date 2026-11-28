@@ -203,3 +203,58 @@ async def test_daily_summary_empty_dataset(client: AsyncClient) -> None:
     assert data["task_counts"] == {"pending": 0, "in_progress": 0, "completed": 0}
     assert data["per_task_breakdown"] == []
     assert data["recent_activity"] == []
+
+
+async def test_time_log_search_sort_and_total_duration(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    csrf, user_id = await _register(client, "timelog-filter@example.com", timezone="UTC")
+    headers = {"X-CSRF-Token": csrf}
+
+    t1 = (
+        await client.post("/api/v1/tasks", json={"title": "Design Review"}, headers=headers)
+    ).json()
+    t2 = (
+        await client.post("/api/v1/tasks", json={"title": "Backend Refactor"}, headers=headers)
+    ).json()
+
+    base = datetime(2026, 11, 20, 10, 0, tzinfo=UTC)
+    db_session.add_all(
+        [
+            TimeLog(
+                user_id=user_id,
+                task_id=UUID(t1["id"]),
+                started_at=base,
+                ended_at=base + timedelta(minutes=15),
+            ),
+            TimeLog(
+                user_id=user_id,
+                task_id=UUID(t2["id"]),
+                started_at=base + timedelta(hours=1),
+                ended_at=base + timedelta(hours=1, minutes=45),
+            ),
+        ]
+    )
+    await db_session.commit()
+
+    # Sort by duration desc -> Backend Refactor (2700s) then Design Review (900s)
+    sorted_res = await client.get(
+        "/api/v1/time-logs", params={"sort_by": "duration", "order": "desc"}
+    )
+    assert sorted_res.status_code == 200
+    s_data = sorted_res.json()
+    assert s_data["total"] == 2
+    assert s_data["total_duration_seconds"] == 3600
+    assert [item["task_title"] for item in s_data["items"]] == [
+        "Backend Refactor",
+        "Design Review",
+    ]
+
+    # Search by task title
+    search_res = await client.get("/api/v1/time-logs", params={"search": "design"})
+    assert search_res.status_code == 200
+    f_data = search_res.json()
+    assert f_data["total"] == 1
+    assert f_data["total_duration_seconds"] == 900
+    assert f_data["items"][0]["task_title"] == "Design Review"

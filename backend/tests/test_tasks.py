@@ -308,3 +308,46 @@ async def test_enhance_task_fallback_and_mocked_ai_success(
     assert timeout_res.status_code == 200
     assert timeout_res.json()["enhanced_by_ai"] is False
     assert timeout_res.json()["title"] == "Deploy staging build"
+
+
+async def test_task_sorting_by_title_and_tracked_time(
+    client: AsyncClient,
+    db_session: AsyncSession,
+) -> None:
+    from datetime import UTC, datetime, timedelta
+    from uuid import UUID
+
+    from app.models.time_log import TimeLog
+
+    csrf, user_id = await _register_and_get_csrf(client, "task-sort@example.com")
+    headers = {"X-CSRF-Token": csrf}
+
+    t_b = (
+        await client.post("/api/v1/tasks", json={"title": "Beta Task"}, headers=headers)
+    ).json()
+    t_a = (
+        await client.post("/api/v1/tasks", json={"title": "alpha task"}, headers=headers)
+    ).json()
+
+    now = datetime.now(UTC)
+    db_session.add(
+        TimeLog(
+            user_id=user_id,
+            task_id=UUID(t_b["id"]),
+            started_at=now - timedelta(minutes=30),
+            ended_at=now,
+        )
+    )
+    await db_session.commit()
+
+    by_title = await client.get("/api/v1/tasks", params={"sort_by": "title", "order": "asc"})
+    assert by_title.status_code == 200
+    titles = [item["title"] for item in by_title.json()["items"]]
+    assert titles == ["alpha task", "Beta Task"]
+
+    by_tracked = await client.get(
+        "/api/v1/tasks", params={"sort_by": "total_tracked_seconds", "order": "desc"}
+    )
+    assert by_tracked.status_code == 200
+    tracked_ids = [item["id"] for item in by_tracked.json()["items"]]
+    assert tracked_ids == [t_b["id"], t_a["id"]]

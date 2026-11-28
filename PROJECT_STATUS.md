@@ -26,6 +26,7 @@
 
 ## Verified Checks
 
-- Backend: `alembic upgrade head` (`0002_user_preferences`), `ruff check .` (0 errors), `mypy app tests scripts` (42 files, 0 issues), `pytest -v` (21/21 passed).
-- Frontend: `npm test` (5/5 passed), `npm run typecheck` (0 errors), `npm run lint` (0 errors), `npm run build` (passed).
-- Polish & Settings Release: Added `ai_service.py` two-tier NLP/LLM task drafting, `AppShellSkeleton` for Next.js 16 instant-navigation stability, dark indigo chart hover (`barSize={28}`), Daily Focus Target progress bar, `POST /api/v1/auth/change-password`, `GET /api/v1/time-logs/export` CSV download, expanded `/settings`, and `motion/react` modal/dialog/list animations.
+- Backend: `alembic upgrade head` (`0003_password_reset_tokens`), `ruff check .` (0 errors), `mypy app tests scripts` (43 files, 0 issues), `pytest -v` (24/24 passed).
+- Frontend: `npm test` (5/5 passed), `npm run typecheck` (0 errors), `npm run lint` (0 errors, 1 pre-existing warning in `AnimatedList.tsx`), `npm run build` (passed).
+- Polish & Settings Release: Added `ai_service.py` two-tier NLP/LLM task drafting, `AppShellSkeleton` for Next.js 16 instant-navigation stability, Daily Focus Target progress bar, `POST /api/v1/auth/change-password`, `GET /api/v1/time-logs/export` CSV download, expanded `/settings`, and `motion/react` modal/dialog/list animations.
+- UI & Dynamic Workflow Upgrade: Added hover-animated `motion.svg` sidebar icons & fixed bottom profile card spacing, Task Sort dropdown (`created_at`, `total_tracked_seconds`, `title`, `status`), Time-Log History filters (task dropdown, date presets, search, duration/date sorting, live total tracked duration), dynamic `forgot-password` / `reset-password` flow (`password_reset_tokens` table + 2-step `/login` modal), and interactive 7-Day Productivity Pill-Track visualization on `/dashboard`.

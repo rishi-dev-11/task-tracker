@@ -70,6 +70,37 @@ class ChangePasswordRequest(BaseModel):
     new_password: str = Field(min_length=8, max_length=128)
 
 
+class ForgotPasswordRequest(BaseModel):
+    """Request payload to initiate a password reset."""
+
+    email: EmailStr
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> str:
+        return str(value).strip().lower()
+
+
+class ForgotPasswordResponse(BaseModel):
+    """Response after initiating password reset."""
+
+    message: str
+    dev_reset_code: str | None = None
+
+
+class ResetPasswordRequest(BaseModel):
+    """Request payload to verify reset token and set a new password."""
+
+    email: EmailStr
+    token: str = Field(min_length=4, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: EmailStr) -> str:
+        return str(value).strip().lower()
+
+
 class UserOut(BaseModel):
     """Public user representation (never includes password_hash)."""
 

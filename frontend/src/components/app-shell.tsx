@@ -4,26 +4,24 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
+import { Clock, LogOut, Menu, Square, X } from "lucide-react";
 import {
-  CheckSquare,
-  Clock,
-  LayoutDashboard,
-  LogOut,
-  Menu,
-  Settings,
-  Square,
-  X,
-} from "lucide-react";
+  BrandClockIcon,
+  DashboardGridIcon,
+  SettingsGearIcon,
+  TasksCheckIcon,
+  TimeLogsClockIcon,
+} from "@/components/sidebar-icons";
 import { Button } from "@/components/ui/button";
 import { useCurrentUser, useLogout } from "@/hooks/use-auth";
 import { useActiveTimer } from "@/hooks/use-active-timer";
 import { cn, formatDuration } from "@/lib/utils";
 
 const NAV_ITEMS = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/tasks", label: "Tasks", icon: CheckSquare },
-  { href: "/time-logs", label: "Time Logs", icon: Clock },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/dashboard", label: "Dashboard", icon: DashboardGridIcon },
+  { href: "/tasks", label: "Tasks", icon: TasksCheckIcon },
+  { href: "/time-logs", label: "Time Logs", icon: TimeLogsClockIcon },
+  { href: "/settings", label: "Settings", icon: SettingsGearIcon },
 ] as const;
 
 export function AppShellSkeleton() {
@@ -63,6 +61,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [hoveredNav, setHoveredNav] = useState<string | null>(null);
+  const [logoHovered, setLogoHovered] = useState(false);
   const { data: user, isLoading, isError } = useCurrentUser();
   const logout = useLogout();
   const { activeTimer, elapsedSeconds, stopActiveTimer, isStopping } =
@@ -79,15 +79,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between p-4">
-      <div className="space-y-6">
+    <div className="flex h-full min-h-0 flex-col justify-between gap-4 p-4">
+      <div className="min-h-0 flex-1 space-y-6 overflow-y-auto">
         <Link
           href="/dashboard"
           onClick={() => setDrawerOpen(false)}
+          onMouseEnter={() => setLogoHovered(true)}
+          onMouseLeave={() => setLogoHovered(false)}
           className="flex items-center gap-2.5 px-2 py-1 text-sm font-semibold tracking-[-0.02em] text-white"
         >
-          <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#6366F1] text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2)]">
-            <Clock className="h-4 w-4" />
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[#6366F1] text-white shadow-[inset_0_1px_0_0_rgba(255,255,255,0.2)]">
+            <BrandClockIcon hovered={logoHovered} className="h-4 w-4" />
           </span>
           <span>ChronoTask</span>
         </Link>
@@ -96,11 +98,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
             const active =
               pathname === href || pathname.startsWith(`${href}/`);
+            const isHovered = hoveredNav === href;
             return (
               <Link
                 key={href}
                 href={href}
                 onClick={() => setDrawerOpen(false)}
+                onMouseEnter={() => setHoveredNav(href)}
+                onMouseLeave={() => setHoveredNav(null)}
                 className={cn(
                   "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150",
                   active
@@ -116,8 +121,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   />
                 )}
                 <Icon
+                  hovered={isHovered}
                   className={cn(
-                    "relative z-10 h-4 w-4",
+                    "relative z-10 h-4 w-4 shrink-0",
                     active && "text-indigo-400"
                   )}
                 />
@@ -129,12 +135,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Bottom User Profile Card */}
-      <div className="rounded-xl border border-white/[0.08] bg-[#0D0F13] p-3.5 space-y-3">
+      <div className="shrink-0 rounded-xl border border-white/[0.08] bg-[#111318] p-3.5 space-y-2.5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]">
         <div className="min-w-0 space-y-1.5">
-          <p className="truncate text-xs font-medium text-slate-200">
+          <p
+            className="truncate text-xs font-medium text-slate-200"
+            title={user.email}
+          >
             {user.email}
           </p>
-          <span className="inline-flex items-center rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-slate-400">
+          <span className="inline-flex max-w-full truncate items-center rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-mono text-[11px] text-slate-400">
             {user.timezone}
           </span>
         </div>

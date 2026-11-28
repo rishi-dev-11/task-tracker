@@ -41,6 +41,12 @@ class Settings(BaseSettings):
     openai_api_key: str = ""
     openai_model: str = "gpt-4o-mini"
 
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from_email: str = "noreply@chronotask.local"
+
     @property
     def effective_gemini_api_key(self) -> str:
         return (self.gemini_api_key or self.ai_api_key or self.llm_api_key).strip()

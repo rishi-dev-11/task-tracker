@@ -8,8 +8,11 @@ from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import (
     ChangePasswordRequest,
+    ForgotPasswordRequest,
+    ForgotPasswordResponse,
     LoginRequest,
     RegisterRequest,
+    ResetPasswordRequest,
     UserOut,
 )
 from app.services.auth_service import (
@@ -17,7 +20,9 @@ from app.services.auth_service import (
     InvalidCredentialsError,
     authenticate_user,
     change_user_password,
+    create_password_reset_token,
     register_user,
+    reset_password_with_token,
 )
 
 auth_router = APIRouter(prefix="/auth", tags=["auth"])
@@ -110,3 +115,37 @@ async def change_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Current password is incorrect.",
         ) from exc
+
+
+@auth_router.post("/forgot-password", response_model=ForgotPasswordResponse)
+async def forgot_password(
+    payload: ForgotPasswordRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ForgotPasswordResponse:
+    """Initiate a 15-minute single-use password reset code."""
+    dev_code = await create_password_reset_token(db, email=payload.email)
+    return ForgotPasswordResponse(
+        message="If an account exists for that email, a reset code has been generated.",
+        dev_reset_code=dev_code,
+    )
+
+
+@auth_router.post("/reset-password", status_code=status.HTTP_200_OK)
+async def reset_password(
+    payload: ResetPasswordRequest,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> dict[str, str]:
+    """Verify reset code and update password."""
+    try:
+        await reset_password_with_token(
+            db,
+            email=payload.email,
+            token=payload.token,
+            new_password=payload.new_password,
+        )
+    except InvalidCredentialsError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired reset code.",
+        ) from exc
+    return {"message": "Password reset successful."}

@@ -48,10 +48,34 @@ const STATUS_DOT: Record<TaskStatus, string> = {
   completed: "bg-emerald-400",
 };
 
+type TaskSortOption =
+  | "newest"
+  | "most_tracked"
+  | "title_asc"
+  | "status";
+
+const SORT_OPTIONS: {
+  value: TaskSortOption;
+  label: string;
+  sortBy: "created_at" | "total_tracked_seconds" | "title" | "status";
+  order: "asc" | "desc";
+}[] = [
+  { value: "newest", label: "Sort: Newest", sortBy: "created_at", order: "desc" },
+  {
+    value: "most_tracked",
+    label: "Sort: Most Tracked",
+    sortBy: "total_tracked_seconds",
+    order: "desc",
+  },
+  { value: "title_asc", label: "Sort: Title (A–Z)", sortBy: "title", order: "asc" },
+  { value: "status", label: "Sort: Status", sortBy: "status", order: "asc" },
+];
+
 export default function TasksPage() {
   const queryClient = useQueryClient();
   const { data: user } = useCurrentUser();
   const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">("all");
+  const [sortOption, setSortOption] = useState<TaskSortOption>("newest");
   const [search, setSearch] = useState("");
   const [quickInput, setQuickInput] = useState("");
   const [enhancePreview, setEnhancePreview] =
@@ -64,12 +88,17 @@ export default function TasksPage() {
   const [editingTask, setEditingTask] = useState<TaskOut | null>(null);
   const [deletingTask, setDeletingTask] = useState<TaskOut | null>(null);
 
+  const activeSort =
+    SORT_OPTIONS.find((opt) => opt.value === sortOption) ?? SORT_OPTIONS[0];
+
   const tasksQuery = useQuery({
-    queryKey: ["tasks", statusFilter, search],
+    queryKey: ["tasks", statusFilter, search, sortOption],
     queryFn: () => {
       const params = new URLSearchParams();
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (search.trim()) params.set("search", search.trim());
+      params.set("sort_by", activeSort.sortBy);
+      params.set("order", activeSort.order);
       params.set("limit", "50");
       return apiFetch<TaskListResponse>(`/tasks?${params.toString()}`);
     },
@@ -446,15 +475,29 @@ export default function TasksPage() {
           })}
         </div>
 
-        <div className="relative w-full sm:w-64">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
-          <Input
-            aria-label="Search tasks"
-            placeholder="Search tasks..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="pl-9"
-          />
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+          <div className="relative w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+            <Input
+              aria-label="Search tasks"
+              placeholder="Search tasks..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="pl-9"
+            />
+          </div>
+          <select
+            aria-label="Sort tasks"
+            value={sortOption}
+            onChange={(e) => setSortOption(e.target.value as TaskSortOption)}
+            className="h-9 rounded-lg border border-white/10 bg-[#0D0F13] px-3 text-xs font-medium text-slate-200 focus:border-indigo-500/60 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+          >
+            {SORT_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </div>
       </div>
 

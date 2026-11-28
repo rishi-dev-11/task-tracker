@@ -143,13 +143,6 @@ class TaskService:
         total_stmt = select(func.count(Task.id)).where(*filters)
         total = int((await self._db.execute(total_stmt)).scalar_one())
 
-        sort_column = {
-            "created_at": Task.created_at,
-            "updated_at": Task.updated_at,
-            "status": Task.status,
-        }[sort_by]
-        order_expr = sort_column.asc() if order == "asc" else sort_column.desc()
-
         agg_subquery = (
             select(
                 TimeLog.task_id.label("task_id"),
@@ -185,6 +178,15 @@ class TaskService:
             .group_by(TimeLog.task_id)
             .subquery()
         )
+
+        sort_column = {
+            "created_at": Task.created_at,
+            "updated_at": Task.updated_at,
+            "status": Task.status,
+            "title": func.lower(Task.title),
+            "total_tracked_seconds": func.coalesce(agg_subquery.c.total_tracked_seconds, 0),
+        }[sort_by]
+        order_expr = sort_column.asc() if order == "asc" else sort_column.desc()
 
         stmt = (
             select(

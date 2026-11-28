@@ -1,126 +1,280 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
+import { Search } from "lucide-react";
 import FadeContent from "@/components/react-bits/FadeContent";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { apiFetch } from "@/lib/api-client";
-import { formatHumanDuration, formatTimestampInTz } from "@/lib/utils";
-import type { TimeLogListResponse } from "@/types/api";
+import {
+  cn,
+  formatHumanDuration,
+  formatTimestampInTz,
+  getTodayInTz,
+} from "@/lib/utils";
+import type { TaskListResponse, TimeLogListResponse } from "@/types/api";
 
 const PAGE_SIZE = 20;
 
+type DatePreset = "all" | "today" | "7d" | "month";
+type LogSortOption = "newest" | "oldest" | "longest";
+
+const SORT_MAP: Record<
+  LogSortOption,
+  { label: string; sortBy: "started_at" | "duration"; order: "asc" | "desc" }
+> = {
+  newest: { label: "Newest First", sortBy: "started_at", order: "desc" },
+  oldest: { label: "Oldest First", sortBy: "started_at", order: "asc" },
+  longest: { label: "Longest Duration", sortBy: "duration", order: "desc" },
+};
+
+function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const base = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(base.getTime())) return isoDate;
+  base.setUTCDate(base.getUTCDate() + deltaDays);
+  return base.toISOString().slice(0, 10);
+}
+
 export default function TimeLogsPage() {
   const { data: user } = useCurrentUser();
+  const tz = user?.timezone ?? "UTC";
+  const todayIso = getTodayInTz(tz);
+
+  const [preset, setPreset] = useState<DatePreset>("all");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
+  const [selectedTaskId, setSelectedTaskId] = useState("");
+  const [search, setSearch] = useState("");
+  const [sortOption, setSortOption] = useState<LogSortOption>("newest");
   const [offset, setOffset] = useState(0);
 
+  const tasksQuery = useQuery({
+    queryKey: ["tasks", "filter-options"],
+    queryFn: () => apiFetch<TaskListResponse>("/tasks?limit=100"),
+    enabled: Boolean(user),
+  });
+
+  const activeSort = SORT_MAP[sortOption];
+
   const logsQuery = useQuery({
-    queryKey: ["time-logs", "history", fromDate, toDate, offset],
+    queryKey: [
+      "time-logs",
+      "history",
+      fromDate,
+      toDate,
+      selectedTaskId,
+      search,
+      sortOption,
+      offset,
+    ],
     queryFn: () => {
       const params = new URLSearchParams();
       params.set("limit", String(PAGE_SIZE));
       params.set("offset", String(offset));
+      params.set("sort_by", activeSort.sortBy);
+      params.set("order", activeSort.order);
+      if (selectedTaskId) params.set("task_id", selectedTaskId);
       if (fromDate) params.set("from_date", fromDate);
       if (toDate) params.set("to_date", toDate);
+      if (search.trim()) params.set("search", search.trim());
       return apiFetch<TimeLogListResponse>(`/time-logs?${params.toString()}`);
     },
   });
 
-  const tz = user?.timezone ?? "UTC";
-  const data = logsQuery.data;
+  const applyPreset = (next: DatePreset) => {
+    setPreset(next);
+    setOffset(0);
+    if (next === "all") {
+      setFromDate("");
+      setToDate("");
+    } else if (next === "today") {
+      setFromDate(todayIso);
+      setToDate(todayIso);
+    } else if (next === "7d") {
+      setFromDate(shiftIsoDate(todayIso, -6));
+      setToDate(todayIso);
+    } else if (next === "month") {
+      setFromDate(`${todayIso.slice(0, 7)}-01`);
+      setToDate(todayIso);
+    }
+  };
 
-  const totalPageSeconds = useMemo(
-    () =>
-      (data?.items ?? []).reduce(
-        (acc, log) => acc + (log.duration_seconds ?? 0),
-        0
-      ),
-    [data?.items]
+  const clearAllFilters = () => {
+    setPreset("all");
+    setFromDate("");
+    setToDate("");
+    setSelectedTaskId("");
+    setSearch("");
+    setSortOption("newest");
+    setOffset(0);
+  };
+
+  const hasActiveFilters = Boolean(
+    fromDate || toDate || selectedTaskId || search.trim() || sortOption !== "newest"
   );
+
+  const data = logsQuery.data;
 
   return (
     <FadeContent trigger="mount" duration={300} className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-[-0.02em] text-white">
-          Time-Log History
-        </h1>
-        <p className="text-sm text-slate-400">
-          All timestamps formatted in{" "}
-          <span className="font-mono text-xs text-slate-200">{tz}</span>.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-[-0.02em] text-white">
+            Time-Log History
+          </h1>
+          <p className="text-sm text-slate-400">
+            All timestamps formatted in{" "}
+            <span className="font-mono text-xs text-slate-200">{tz}</span>.
+          </p>
+        </div>
+
+        {data && (
+          <div className="flex items-center gap-4 rounded-xl border border-white/[0.08] bg-[#111318] px-4 py-2.5">
+            <div>
+              <span className="block text-[10px] uppercase tracking-wider text-slate-500">
+                Matching Sessions
+              </span>
+              <span className="font-mono text-sm font-semibold tabular-nums text-white">
+                {data.total} {data.total === 1 ? "session" : "sessions"}
+              </span>
+            </div>
+            <div className="h-7 w-px bg-white/[0.08]" />
+            <div>
+              <span className="block text-[10px] uppercase tracking-wider text-slate-500">
+                Total Tracked
+              </span>
+              <span className="font-mono text-sm font-semibold tabular-nums text-indigo-300">
+                {formatHumanDuration(data.total_duration_seconds)}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       <Card className="p-0 overflow-hidden">
         {/* Filter Header */}
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-white/[0.08] bg-[#0D0F13]/60 px-5 py-4">
-          <div className="flex flex-wrap items-end gap-4">
-            <div>
-              <label
-                htmlFor="from-date"
-                className="mb-1 block text-xs font-medium text-slate-400"
-              >
-                From date
-              </label>
-              <Input
-                id="from-date"
-                type="date"
-                className="font-mono text-xs"
-                value={fromDate}
-                onChange={(e) => {
-                  setFromDate(e.target.value);
-                  setOffset(0);
-                }}
-              />
+        <div className="space-y-3 border-b border-white/[0.08] bg-[#0D0F13]/60 px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {/* Quick Date Presets */}
+            <div
+              className="inline-flex flex-wrap gap-1 rounded-lg border border-white/[0.08] bg-[#111318] p-1"
+              role="group"
+              aria-label="Quick date presets"
+            >
+              {(
+                [
+                  { id: "today", label: "Today" },
+                  { id: "7d", label: "Last 7 Days" },
+                  { id: "month", label: "This Month" },
+                  { id: "all", label: "All Time" },
+                ] as { id: DatePreset; label: string }[]
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => applyPreset(item.id)}
+                  className={cn(
+                    "rounded-md px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer",
+                    preset === item.id
+                      ? "bg-[#6366F1] text-white"
+                      : "text-slate-400 hover:text-slate-200"
+                  )}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
-            <div>
-              <label
-                htmlFor="to-date"
-                className="mb-1 block text-xs font-medium text-slate-400"
-              >
-                To date
-              </label>
-              <Input
-                id="to-date"
-                type="date"
-                className="font-mono text-xs"
-                value={toDate}
-                onChange={(e) => {
-                  setToDate(e.target.value);
-                  setOffset(0);
-                }}
-              />
-            </div>
-            {(fromDate || toDate) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setFromDate("");
-                  setToDate("");
-                  setOffset(0);
-                }}
-              >
+
+            {hasActiveFilters && (
+              <Button variant="ghost" size="sm" onClick={clearAllFilters}>
                 Clear filters
               </Button>
             )}
           </div>
 
-          {data && (
-            <div className="text-right">
-              <span className="block text-[11px] uppercase tracking-wider text-slate-500">
-                Page Duration Total
-              </span>
-              <span className="font-mono text-sm font-semibold tabular-nums text-indigo-300">
-                {formatHumanDuration(totalPageSeconds)}
-              </span>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+            {/* Search by task title */}
+            <div className="relative lg:col-span-2">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+              <Input
+                aria-label="Search time logs by task title"
+                placeholder="Search by task title..."
+                value={search}
+                onChange={(e) => {
+                  setSearch(e.target.value);
+                  setOffset(0);
+                }}
+                className="pl-9"
+              />
             </div>
-          )}
+
+            {/* Task filter dropdown */}
+            <select
+              aria-label="Filter by task"
+              value={selectedTaskId}
+              onChange={(e) => {
+                setSelectedTaskId(e.target.value);
+                setOffset(0);
+              }}
+              className="h-9 rounded-lg border border-white/10 bg-[#0D0F13] px-3 text-xs font-medium text-slate-200 focus:border-indigo-500/60 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+            >
+              <option value="">All Tasks</option>
+              {(tasksQuery.data?.items ?? []).map((task) => (
+                <option key={task.id} value={task.id}>
+                  {task.title}
+                </option>
+              ))}
+            </select>
+
+            {/* Sort selector */}
+            <select
+              aria-label="Sort time logs"
+              value={sortOption}
+              onChange={(e) => {
+                setSortOption(e.target.value as LogSortOption);
+                setOffset(0);
+              }}
+              className="h-9 rounded-lg border border-white/10 bg-[#0D0F13] px-3 text-xs font-medium text-slate-200 focus:border-indigo-500/60 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 cursor-pointer"
+            >
+              {(Object.keys(SORT_MAP) as LogSortOption[]).map((key) => (
+                <option key={key} value={key}>
+                  {SORT_MAP[key].label}
+                </option>
+              ))}
+            </select>
+
+            {/* Custom Date Range */}
+            <div className="flex items-center gap-2">
+              <Input
+                id="from-date"
+                aria-label="From date"
+                type="date"
+                className="font-mono text-xs"
+                value={fromDate}
+                onChange={(e) => {
+                  setPreset("all");
+                  setFromDate(e.target.value);
+                  setOffset(0);
+                }}
+              />
+              <Input
+                id="to-date"
+                aria-label="To date"
+                type="date"
+                className="font-mono text-xs"
+                value={toDate}
+                onChange={(e) => {
+                  setPreset("all");
+                  setToDate(e.target.value);
+                  setOffset(0);
+                }}
+              />
+            </div>
+          </div>
         </div>
 
         {/* Table */}

@@ -5,14 +5,6 @@ import Link from "next/link";
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { Calendar, CheckCircle2, Clock, Layers, ListTodo } from "lucide-react";
-import {
-  Bar,
-  BarChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
 import CountUp from "@/components/react-bits/CountUp";
 import FadeContent from "@/components/react-bits/FadeContent";
 import SpotlightCard from "@/components/react-bits/SpotlightCard";
@@ -22,12 +14,15 @@ import { useActiveTimer } from "@/hooks/use-active-timer";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { apiFetch } from "@/lib/api-client";
 import {
+  cn,
   formatDuration,
   formatHumanDuration,
   formatTimestampInTz,
   getTodayInTz,
 } from "@/lib/utils";
 import type { DailySummaryOut } from "@/types/api";
+
+const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 
 function getPast7Dates(endDateIso: string): string[] {
   const base = new Date(`${endDateIso}T00:00:00Z`);
@@ -42,35 +37,12 @@ function getPast7Dates(endDateIso: string): string[] {
 }
 
 interface ChartPoint {
-  day: string;
+  dayName: string;
+  dayNum: string;
   fullDate: string;
-  value: number;
   rawSeconds: number;
   tasksWorked: number;
-}
-
-function CustomChartTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean;
-  payload?: Array<{ payload: ChartPoint }>;
-}) {
-  if (!active || !payload || payload.length === 0) return null;
-  const point = payload[0]?.payload;
-  if (!point) return null;
-
-  return (
-    <div className="rounded-lg border border-white/10 bg-[#111318] px-3 py-2 text-xs shadow-xl">
-      <p className="font-mono font-medium text-slate-300">{point.fullDate}</p>
-      <p className="mt-1 font-mono text-sm font-semibold tabular-nums text-indigo-300">
-        {formatDuration(point.rawSeconds)}
-      </p>
-      <p className="mt-0.5 text-slate-400">
-        {point.tasksWorked} {point.tasksWorked === 1 ? "task" : "tasks"} worked
-      </p>
-    </div>
-  );
+  heightPct: number;
 }
 
 const kpiContainerVariants = {
@@ -91,6 +63,7 @@ export default function DashboardPage() {
   const { activeTimer, elapsedSeconds } = useActiveTimer(Boolean(user));
   const defaultDate = getTodayInTz(user?.timezone ?? "UTC");
   const [selectedDate, setSelectedDate] = useState<string>(defaultDate);
+  const [hoveredDate, setHoveredDate] = useState<string | null>(null);
 
   const summaryQuery = useQuery({
     queryKey: ["summaries", "daily", selectedDate],
@@ -102,7 +75,7 @@ export default function DashboardPage() {
     refetchInterval: activeTimer ? 10_000 : false,
   });
 
-  const last7Dates = useMemo(() => getPast7Dates(selectedDate), [selectedDate]);
+  const last7Dates = useMemo(() => getPast7Dates(defaultDate), [defaultDate]);
   const weeklyQueries = useQueries({
     queries: last7Dates.map((d) => ({
       queryKey: ["summaries", "daily", d],
@@ -128,7 +101,7 @@ export default function DashboardPage() {
   const effectiveTotalToday =
     (summary?.total_tracked_seconds ?? 0) + liveTodayActiveSeconds;
 
-  const { chartData, unitLabel } = useMemo(() => {
+  const { chartData, sevenDayTotalSeconds } = useMemo(() => {
     const rawList = last7Dates.map((d, idx) => {
       const res = weeklyQueries[idx]?.data;
       let secs = res?.total_tracked_seconds ?? 0;
@@ -139,8 +112,13 @@ export default function DashboardPage() {
         const serverRec = activeEntry?.tracked_seconds_today ?? 0;
         secs += Math.max(0, elapsedSeconds - serverRec);
       }
+      const parsed = new Date(`${d}T00:00:00Z`);
+      const dayName = Number.isNaN(parsed.getTime())
+        ? d.slice(5)
+        : WEEKDAY_NAMES[parsed.getUTCDay()];
       return {
-        day: d.slice(5),
+        dayName,
+        dayNum: d.slice(8, 10),
         fullDate: d,
         rawSeconds: secs,
         tasksWorked: res?.distinct_tasks_worked_count ?? 0,
@@ -148,26 +126,26 @@ export default function DashboardPage() {
     });
 
     const maxSeconds = Math.max(0, ...rawList.map((r) => r.rawSeconds));
-    let unit = "Seconds";
-    let divisor = 1;
-    if (maxSeconds >= 7200) {
-      unit = "Hours";
-      divisor = 3600;
-    } else if (maxSeconds >= 120) {
-      unit = "Minutes";
-      divisor = 60;
-    }
+    const total7 = rawList.reduce((acc, r) => acc + r.rawSeconds, 0);
 
     const points: ChartPoint[] = rawList.map((r) => ({
       ...r,
-      value:
-        divisor === 1
-          ? r.rawSeconds
-          : Math.round((r.rawSeconds / divisor) * 100) / 100,
+      heightPct:
+        maxSeconds > 0 && r.rawSeconds > 0
+          ? Math.max(8, Math.round((r.rawSeconds / maxSeconds) * 100))
+          : 0,
     }));
 
-    return { chartData: points, unitLabel: unit };
+    return { chartData: points, sevenDayTotalSeconds: total7 };
   }, [last7Dates, weeklyQueries, defaultDate, activeTimer, elapsedSeconds]);
+
+  const inspectedPoint = useMemo(() => {
+    const target = hoveredDate ?? selectedDate;
+    return (
+      chartData.find((p) => p.fullDate === target) ??
+      chartData[chartData.length - 1]
+    );
+  }, [chartData, hoveredDate, selectedDate]);
 
   return (
     <FadeContent trigger="mount" duration={300} className="space-y-6">
@@ -341,46 +319,110 @@ export default function DashboardPage() {
             </motion.div>
           </motion.div>
 
-          {/* 7-Day Productivity Bar Chart with Dynamic Unit Scaling */}
+          {/* 7-Day Productivity Pill-Track Visualization */}
           <Card className="p-0 overflow-hidden">
-            <div className="flex items-center justify-between border-b border-white/[0.08] px-5 py-3.5">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                7-Day Productivity ({unitLabel} Tracked)
-              </h2>
-              <span className="font-mono text-xs text-slate-500">
-                Ending {selectedDate}
-              </span>
+            <div className="flex flex-col gap-2 border-b border-white/[0.08] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h2 className="text-sm font-semibold tracking-[-0.01em] text-white">
+                  7-Day Productivity
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Clamped daily totals · click any bar to inspect that day
+                </p>
+              </div>
+              <div className="text-left sm:text-right">
+                <span className="block text-[10px] uppercase tracking-wider text-slate-500">
+                  7-day total
+                </span>
+                <span className="font-mono text-sm font-semibold tabular-nums text-indigo-300">
+                  {formatHumanDuration(sevenDayTotalSeconds)}
+                </span>
+              </div>
             </div>
-            <div className="h-56 w-full px-4 py-4">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData}>
-                  <XAxis
-                    dataKey="day"
-                    stroke="#64748b"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                  />
-                  <YAxis
-                    stroke="#64748b"
-                    fontSize={11}
-                    tickLine={false}
-                    axisLine={false}
-                    width={42}
-                  />
-                  <Tooltip
-                    cursor={{ fill: "rgba(99, 102, 241, 0.08)", radius: 6 }}
-                    content={<CustomChartTooltip />}
-                  />
-                  <Bar
-                    dataKey="value"
-                    fill="#6366F1"
-                    barSize={28}
-                    radius={[6, 6, 0, 0]}
-                    minPointSize={(val) => (Number(val) > 0 ? 4 : 0)}
-                  />
-                </BarChart>
-              </ResponsiveContainer>
+
+            <div className="space-y-4 px-5 py-5">
+              {/* Selected / Hovered Day Readout Bar */}
+              {inspectedPoint && (
+                <div className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-[#0D0F13] px-3.5 py-2 text-xs">
+                  <span className="font-mono text-slate-300">
+                    {inspectedPoint.fullDate} · {inspectedPoint.tasksWorked}{" "}
+                    {inspectedPoint.tasksWorked === 1 ? "task" : "tasks"}
+                  </span>
+                  <span className="font-mono font-semibold tabular-nums text-indigo-300">
+                    {formatDuration(inspectedPoint.rawSeconds)}
+                  </span>
+                </div>
+              )}
+
+              {/* 7 Vertical Pill-Track Slots */}
+              <div className="grid grid-cols-7 gap-2.5 sm:gap-3">
+                {chartData.map((point) => {
+                  const isSelected = point.fullDate === selectedDate;
+                  const isToday = point.fullDate === defaultDate;
+                  const isHighlighted = isSelected || isToday;
+
+                  return (
+                    <button
+                      key={point.fullDate}
+                      type="button"
+                      onClick={() => setSelectedDate(point.fullDate)}
+                      onMouseEnter={() => setHoveredDate(point.fullDate)}
+                      onMouseLeave={() => setHoveredDate(null)}
+                      aria-label={`Inspect ${point.fullDate}: ${formatHumanDuration(point.rawSeconds)}`}
+                      aria-pressed={isSelected}
+                      className="group flex flex-col items-center gap-2 cursor-pointer focus:outline-none"
+                    >
+                      <div
+                        className={cn(
+                          "relative flex h-36 w-full items-end justify-center overflow-hidden rounded-xl bg-[#161922] p-1.5 transition-colors",
+                          isSelected
+                            ? "ring-1 ring-indigo-500/60"
+                            : "group-hover:bg-[#1B1F2B]"
+                        )}
+                      >
+                        {point.rawSeconds > 0 && (
+                          <motion.div
+                            initial={{ height: "0%" }}
+                            animate={{ height: `${point.heightPct}%` }}
+                            transition={{
+                              type: "spring",
+                              stiffness: 280,
+                              damping: 26,
+                            }}
+                            style={{ minHeight: "12px" }}
+                            className={cn(
+                              "w-full rounded-lg transition-colors",
+                              isHighlighted
+                                ? "bg-[#6366F1] shadow-[0_0_20px_rgba(99,102,241,0.35)]"
+                                : "bg-[#373B66] group-hover:bg-[#4F5491]"
+                            )}
+                          />
+                        )}
+                      </div>
+                      <div className="text-center leading-tight">
+                        <span
+                          className={cn(
+                            "block text-[11px] font-medium",
+                            isSelected
+                              ? "text-indigo-300"
+                              : "text-slate-400 group-hover:text-slate-200"
+                          )}
+                        >
+                          {point.dayName}
+                        </span>
+                        <span
+                          className={cn(
+                            "block font-mono text-[10px]",
+                            isSelected ? "text-white" : "text-slate-500"
+                          )}
+                        >
+                          {point.dayNum}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           </Card>
 

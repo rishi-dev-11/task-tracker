@@ -1,9 +1,12 @@
 from datetime import date, datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict
 
 from app.models.task import TaskStatus
+
+TimeLogSortBy = Literal["started_at", "duration"]
 
 
 class TimerStopRequest(BaseModel):
@@ -46,6 +49,7 @@ class TimeLogListResponse(BaseModel):
 
     items: list[TimeLogOut]
     total: int
+    total_duration_seconds: int = 0
     limit: int
     offset: int
 
