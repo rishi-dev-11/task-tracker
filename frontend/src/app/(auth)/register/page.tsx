@@ -176,6 +176,11 @@ export default function RegisterPage() {
             Sign in
           </Link>
         </p>
+        <p className="mt-2 text-center text-xs text-slate-500">
+          <Link href="/privacy" className="hover:text-slate-300 hover:underline">
+            Privacy Policy
+          </Link>
+        </p>
       </SpotlightCard>
     </div>
   );

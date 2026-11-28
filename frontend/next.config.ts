@@ -4,6 +4,15 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  async redirects() {
+    return [
+      {
+        source: "/home",
+        destination: "/dashboard",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     const backendUrl =
       process.env.BACKEND_INTERNAL_URL ?? "http://localhost:8000";

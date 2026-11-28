@@ -10,10 +10,17 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
+_db_url = settings.database_url
+_connect_args: dict[str, object] = {}
+if settings.environment != "production" and "@localhost:" in _db_url:
+    _db_url = _db_url.replace("@localhost:", "@127.0.0.1:")
+    _connect_args["ssl"] = False
+
 engine = create_async_engine(
-    settings.database_url,
+    _db_url,
     echo=False,
     pool_pre_ping=True,
+    connect_args=_connect_args,
 )
 
 async_session_factory = async_sessionmaker(

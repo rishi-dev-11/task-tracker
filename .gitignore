@@ -28,3 +28,34 @@ frontend/coverage/
 Thumbs.db
 .vscode/
 .idea/
+
+# ==========================================
+# AI Coding Agents & IDE Configs
+# ==========================================
+.antigravity/
+.agents/
+.agent/
+.gemini/
+.cursor/
+.cursorignore
+.cursorrules
+.clinerules
+.windsurfrules
+.claude/
+.aider*
+.github/agents/
+.github/copilot-instructions.md
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+PROJECTS_RULES.md
+ARCHITECTURE.md
+
+# ==========================================
+# Scratch Text & Local Notes (Preserve Critical .txt)
+# ==========================================
+*.txt
+!requirements.txt
+!backend/requirements.txt
+!robots.txt
+!frontend/public/robots.txt

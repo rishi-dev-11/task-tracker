@@ -14,10 +14,32 @@ const monoUi = JetBrains_Mono({
   subsets: ["latin"],
 });
 
+const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "http://localhost:3000";
+
 export const metadata: Metadata = {
-  title: "ChronoTask — Operational Task & Time Workspace",
+  metadataBase: new URL(appUrl),
+  title: {
+    default: "ChronoTask — Operational Task & Time Workspace",
+    template: "%s · ChronoTask",
+  },
   description:
     "Focused task management, server-reconciled time tracking, and timezone-aware daily productivity summaries.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    siteName: "ChronoTask",
+    title: "ChronoTask — Operational Task & Time Workspace",
+    description:
+      "Focused task management, server-reconciled time tracking, and timezone-aware daily productivity summaries.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "ChronoTask — Operational Task & Time Workspace",
+    description:
+      "Focused task management, server-reconciled time tracking, and timezone-aware daily productivity summaries.",
+  },
 };
 
 export default function RootLayout({
