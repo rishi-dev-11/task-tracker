@@ -34,6 +34,11 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
         server_default=text("false"),
     )
+    token_version: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        server_default="1",
+    )
 
     tasks: Mapped[list["Task"]] = relationship(
         back_populates="user",

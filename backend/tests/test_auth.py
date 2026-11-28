@@ -163,6 +163,7 @@ async def test_csrf_enforced_on_mutations_and_timezone_update(
         headers={"X-CSRF-Token": csrf_token},
     )
     assert good_pw.status_code == 204
+    csrf_token = good_pw.cookies["csrf_token"]
 
     logout_no_csrf = await client.post("/api/v1/auth/logout")
     assert logout_no_csrf.status_code == 403
@@ -237,3 +238,95 @@ async def test_forgot_and_reset_password_flow(client: AsyncClient) -> None:
         json={"email": email, "password": "UpdatedPassword123!"},
     )
     assert new_login.status_code == 200
+
+
+async def test_token_version_revokes_old_sessions_on_password_change(
+    client: AsyncClient,
+) -> None:
+    from unittest.mock import patch
+
+    from app.core.config import get_settings
+
+    email = "tokenver@example.com"
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={"email": email, "password": "InitialPassword123!", "timezone": "UTC"},
+    )
+    assert reg.status_code == 201
+    old_access = reg.cookies["access_token"]
+    csrf = reg.cookies["csrf_token"]
+
+    # Change password increments token_version -> old JWT must be rejected
+    cp_res = await client.post(
+        "/api/v1/auth/change-password",
+        json={
+            "current_password": "InitialPassword123!",
+            "new_password": "RotatedPassword123!",
+        },
+        headers={"X-CSRF-Token": csrf},
+    )
+    assert cp_res.status_code == 204
+
+    client.cookies.set("access_token", old_access)
+    stale_me = await client.get("/api/v1/auth/me")
+    assert stale_me.status_code == 401
+
+    # Production environment suppresses dev_reset_code
+    with patch.object(get_settings(), "environment", "production"):
+        prod_forgot = await client.post(
+            "/api/v1/auth/forgot-password",
+            json={"email": email},
+        )
+    assert prod_forgot.status_code == 200
+    assert prod_forgot.json()["dev_reset_code"] is None
+
+
+async def test_rate_limiting_and_health_503(client: AsyncClient) -> None:
+    from sqlalchemy.exc import OperationalError
+
+    from app.db.session import get_db
+    from app.main import create_app
+
+    # 10/minute limit on /login -> 11th request returns 429
+    for _ in range(10):
+        res = await client.post(
+            "/api/v1/auth/login",
+            json={"email": "nobody@example.com", "password": "WrongPassword123!"},
+        )
+        assert res.status_code == 401
+
+    rate_limited = await client.post(
+        "/api/v1/auth/login",
+        json={"email": "nobody@example.com", "password": "WrongPassword123!"},
+    )
+    assert rate_limited.status_code == 429
+
+    # Security headers present on /api/v1/*
+    assert rate_limited.headers.get("X-Content-Type-Options") == "nosniff"
+    assert rate_limited.headers.get("X-Frame-Options") == "DENY"
+    assert rate_limited.headers.get("Cache-Control") == "no-store"
+
+    # /api/v1/health returns 503 when DB raises SQLAlchemyError
+    from httpx import ASGITransport
+    from httpx import AsyncClient as HttpxAsyncClient
+
+    broken_app = create_app()
+
+    from collections.abc import AsyncGenerator
+    from typing import Any
+
+    async def broken_db() -> AsyncGenerator[Any, None]:
+        class _BrokenSession:
+            async def execute(self, *_args: object, **_kwargs: object) -> None:
+                raise OperationalError("SELECT 1", {}, Exception("db down"))
+
+        yield _BrokenSession()
+
+    broken_app.dependency_overrides[get_db] = broken_db
+    async with HttpxAsyncClient(
+        transport=ASGITransport(app=broken_app),
+        base_url="http://test",
+    ) as broken_client:
+        health_res = await broken_client.get("/api/v1/health")
+    assert health_res.status_code == 503
+    assert health_res.json()["detail"] == "Database unavailable."

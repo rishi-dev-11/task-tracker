@@ -204,7 +204,7 @@ async def _call_gemini(raw_input: str, api_key: str, model: str) -> _LLMTaskPayl
     async with httpx.AsyncClient(timeout=LLM_TIMEOUT_SECONDS) as client:
         response = await client.post(
             endpoint,
-            params={"key": api_key},
+            headers={"x-goog-api-key": api_key},
             json={
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {

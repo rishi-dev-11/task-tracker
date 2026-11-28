@@ -1,3 +1,4 @@
+import asyncio
 import hashlib
 import secrets
 import smtplib
@@ -95,6 +96,7 @@ async def change_user_password(
     if not verify_password(current_password, user.password_hash):
         raise InvalidCredentialsError("Current password is incorrect.")
     user.password_hash = hash_password(new_password)
+    user.token_version += 1
     await db.commit()
 
 
@@ -155,13 +157,16 @@ async def create_password_reset_token(
     db.add(record)
     await db.commit()
 
+    settings = get_settings()
     sent = False
     try:
-        sent = _send_reset_email(user.email, raw_code)
+        sent = await asyncio.to_thread(_send_reset_email, user.email, raw_code)
     except OSError:
         sent = False
 
-    return None if sent else raw_code
+    if settings.environment in {"development", "test"} and not sent:
+        return raw_code
+    return None
 
 
 async def reset_password_with_token(
@@ -183,12 +188,14 @@ async def reset_password_with_token(
     token_hash = _hash_reset_token(token)
     reset_record = (
         await db.execute(
-            select(PasswordResetToken).where(
+            select(PasswordResetToken)
+            .where(
                 PasswordResetToken.user_id == user.id,
                 PasswordResetToken.token_hash == token_hash,
                 PasswordResetToken.used_at.is_(None),
                 PasswordResetToken.expires_at > now,
             )
+            .with_for_update()
         )
     ).scalar_one_or_none()
 
@@ -196,5 +203,6 @@ async def reset_password_with_token(
         raise InvalidCredentialsError("Invalid or expired reset code.")
 
     user.password_hash = hash_password(new_password)
+    user.token_version += 1
     reset_record.used_at = now
     await db.commit()

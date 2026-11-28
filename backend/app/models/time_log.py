@@ -29,6 +29,7 @@ class TimeLog(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             postgresql_where=text("ended_at IS NULL"),
         ),
         Index("ix_time_logs_user_started_at", "user_id", desc("started_at")),
+        Index("ix_time_logs_user_task", "user_id", "task_id"),
     )
 
     user_id: Mapped[UUID] = mapped_column(

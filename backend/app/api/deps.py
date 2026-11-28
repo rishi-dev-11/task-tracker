@@ -1,4 +1,4 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import Cookie, Depends, HTTPException, Response, status
 from sqlalchemy import select
@@ -6,26 +6,35 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import get_settings
 from app.core.csrf import CSRF_COOKIE_NAME
-from app.core.security import create_access_token, decode_access_token, generate_csrf_token
+from app.core.security import (
+    create_access_token,
+    decode_access_token_payload,
+    generate_csrf_token,
+)
 from app.db.session import get_db
 from app.models.user import User
 
 ACCESS_COOKIE_NAME = "access_token"
 
 
+def _cookie_samesite(cookie_secure: bool) -> Literal["none", "lax"]:
+    return "none" if cookie_secure else "lax"
+
+
 def set_auth_cookies(response: Response, user: User) -> str:
     """Attach HttpOnly JWT session cookie and readable CSRF cookie."""
     settings = get_settings()
     max_age = settings.access_token_expire_minutes * 60
-    access_token = create_access_token(user.id)
+    access_token = create_access_token(user.id, user.token_version)
     csrf_token = generate_csrf_token()
+    samesite = _cookie_samesite(settings.cookie_secure)
 
     response.set_cookie(
         key=ACCESS_COOKIE_NAME,
         value=access_token,
         httponly=True,
         secure=settings.cookie_secure,
-        samesite="lax",
+        samesite=samesite,
         path="/",
         max_age=max_age,
     )
@@ -34,7 +43,7 @@ def set_auth_cookies(response: Response, user: User) -> str:
         value=csrf_token,
         httponly=False,
         secure=settings.cookie_secure,
-        samesite="lax",
+        samesite=samesite,
         path="/",
         max_age=max_age,
     )
@@ -44,18 +53,19 @@ def set_auth_cookies(response: Response, user: User) -> str:
 def clear_auth_cookies(response: Response) -> None:
     """Clear authentication and CSRF cookies."""
     settings = get_settings()
+    samesite = _cookie_samesite(settings.cookie_secure)
     response.delete_cookie(
         key=ACCESS_COOKIE_NAME,
         httponly=True,
         secure=settings.cookie_secure,
-        samesite="lax",
+        samesite=samesite,
         path="/",
     )
     response.delete_cookie(
         key=CSRF_COOKIE_NAME,
         httponly=False,
         secure=settings.cookie_secure,
-        samesite="lax",
+        samesite=samesite,
         path="/",
     )
 
@@ -71,18 +81,19 @@ async def get_current_user(
             detail="Authentication required.",
         )
 
-    user_id = decode_access_token(access_token)
-    if user_id is None:
+    parsed = decode_access_token_payload(access_token)
+    if parsed is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired authentication token.",
         )
 
+    user_id, token_version = parsed
     result = await db.execute(select(User).where(User.id == user_id))
     user = result.scalar_one_or_none()
-    if user is None:
+    if user is None or user.token_version != token_version:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="User not found.",
+            detail="Invalid or expired authentication token.",
         )
     return user

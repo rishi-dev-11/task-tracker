@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import clear_auth_cookies, get_current_user, set_auth_cookies
+from app.core.rate_limit import limiter
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import (
@@ -33,7 +34,9 @@ auth_router = APIRouter(prefix="/auth", tags=["auth"])
     response_model=UserOut,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("5/minute")
 async def register(
+    request: Request,
     payload: RegisterRequest,
     response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -57,7 +60,9 @@ async def register(
 
 
 @auth_router.post("/login", response_model=UserOut)
+@limiter.limit("10/minute")
 async def login(
+    request: Request,
     payload: LoginRequest,
     response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -99,6 +104,7 @@ async def get_me(
 @auth_router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
 async def change_password(
     payload: ChangePasswordRequest,
+    response: Response,
     current_user: Annotated[User, Depends(get_current_user)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> None:
@@ -115,10 +121,13 @@ async def change_password(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Current password is incorrect.",
         ) from exc
+    set_auth_cookies(response, current_user)
 
 
 @auth_router.post("/forgot-password", response_model=ForgotPasswordResponse)
+@limiter.limit("5/15minutes")
 async def forgot_password(
+    request: Request,
     payload: ForgotPasswordRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> ForgotPasswordResponse:
@@ -131,7 +140,9 @@ async def forgot_password(
 
 
 @auth_router.post("/reset-password", status_code=status.HTTP_200_OK)
+@limiter.limit("5/15minutes")
 async def reset_password(
+    request: Request,
     payload: ResetPasswordRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> dict[str, str]:

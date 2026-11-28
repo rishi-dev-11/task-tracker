@@ -1,10 +1,11 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.core.rate_limit import limiter
 from app.db.session import get_db
 from app.models.task import TaskStatus
 from app.models.user import User
@@ -73,7 +74,9 @@ async def list_tasks(
 
 
 @tasks_router.post("/enhance", response_model=TaskEnhanceResponse)
+@limiter.limit("20/minute")
 async def enhance_task(
+    request: Request,
     payload: TaskEnhanceRequest,
     _current_user: Annotated[User, Depends(get_current_user)],
 ) -> TaskEnhanceResponse:
